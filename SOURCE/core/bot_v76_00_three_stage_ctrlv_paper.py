@@ -45,12 +45,13 @@ import v7619_conservative_rules as _CONS19
 import v7620_command_rules as _CMD20
 import v7638_direct_rules as _DIRECT38
 import v7639_daily_watch_rules as _WATCH39
+import v7640_close_buy_rules as _CLOSE40
 import v7628_close_bet_rules as _CBET28
 import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-11-30 V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-11-30 V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -8368,7 +8369,9 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                     info = self._v7613_info(str(symbol)) or {}
                     fills = [f for f in info.get("fills", []) if isinstance(f, dict)]
                     if fills:
-                        spent += sum(float(f.get("notional", 0) or 0) for f in fills if str(f.get("time", ""))[:10] == today)
+                        # V7640: 일봉 종가매수 1차(전날 종가 성격·형 지시 '한도 무시')는 한도에 넣지 않는다
+                        spent += sum(float(f.get("notional", 0) or 0) for f in fills if str(f.get("time", ""))[:10] == today
+                                     and not str(f.get("reason", "")).startswith("V7640"))
                         continue
                     entered = getattr(position, "entry_time", None)
                     if entered is not None and entered.astimezone(KST).date().isoformat() != today:
@@ -10354,6 +10357,12 @@ def _v7638_monitor(self) -> bool:
         self._v7638_tick()
     except Exception as exc:
         self._show_throttled_error("v7638:tick", f"V7638 형 대기 주문 확인 오류 | {type(exc).__name__}", 60.0)
+    step = getattr(self, "_v7640_step", None)          # V7640 종가매수(3일 한정)는 감시 루프에서도 진행
+    if step is not None:
+        try:
+            step(datetime.now(KST))
+        except Exception as exc:
+            self._show_throttled_error("v7640-step", f"V7640 종가매수 단계 보류 | {type(exc).__name__}: {exc}", 120.0)
     return _V7638_BASE_MONITOR(self)
 
 
@@ -10561,6 +10570,209 @@ def _v7639_open_window(root: Any) -> None:
     tree.bind("<Double-1>", open_chart, add="+")
     tree.bind("<Return>", open_chart, add="+")
     refresh()
+
+
+# ---------------------------------------------------------------------------
+# V7640 (2026-11-30 밤 형 지시): 일봉 종가매수 3일 한정(11/30 소급 · 12/1 · 12/2), 종목 수 제한 없음,
+# 1차 100만으로 사서 분봉 분할매수 1차로 등록 → 다음 날부터 기존 분봉 로직으로 매매. 규칙: v7640_close_buy_rules.py
+V7640_FILE = BASE_DIR.parent / "runtime_v7592" / "v7640_close_buy.json"
+
+
+def _v7640_load(self) -> dict[str, Any]:
+    data = getattr(self, "_v7640_data", None)
+    if isinstance(data, dict):
+        return data
+    data = {"days": {}}
+    try:
+        loaded = json.loads(V7640_FILE.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict) and isinstance(loaded.get("days"), dict):
+            data["days"] = loaded["days"]
+    except Exception:
+        pass
+    self._v7640_data = data
+    return data
+
+
+def _v7640_persist(self) -> None:
+    data = self._v7640_load()
+    V7640_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = V7640_FILE.with_suffix(".tmp")
+    slim = {"saved_at": datetime.now(KST).isoformat(), "days": {
+        day: {k: v for k, v in item.items() if k not in {"todo"}} for day, item in data["days"].items()}}
+    temp.write_text(json.dumps(slim, ensure_ascii=False, indent=1), encoding="utf-8")
+    temp.replace(V7640_FILE)
+
+
+def _v7640_universe(self) -> list[tuple[str, str]]:
+    found: dict[str, str] = {}
+    try:
+        for market in ("001", "101"):
+            body = {"mrkt_tp": market, "mang_stk_incls": "0",
+                    "stex_tp": str(getattr(self.client.settings, "stex_tp", "1") or "1")}
+            for page in self.client._rank_pages("ka10032", body, max_pages=8):
+                for row in page.get("trde_prica_upper") or []:
+                    picked = _CBET28.prefilter(row) if isinstance(row, dict) else None
+                    if picked:
+                        found.setdefault(picked[0], picked[1])
+    except Exception as exc:
+        self.logger.warning("V7640 거래대금 상위 조회 실패(수집기 자료로 계속) | %s", type(exc).__name__)
+    try:
+        rankings = _WATCH39.ranking_days(V7639_COLLECTOR_DATA)
+        for day in sorted(rankings)[-5:]:
+            for code, name, _rate in rankings[day]:
+                found.setdefault(code, name)
+        for code in _WATCH39.candidates(V7639_COLLECTOR_DATA, datetime.now(KST).strftime("%Y%m%d")):
+            found.setdefault(code, "")
+    except Exception as exc:
+        self.logger.warning("V7640 수집기 자료 읽기 실패 | %s", type(exc).__name__)
+    skip = set(getattr(self.broker, "positions", {})) | set(getattr(self, "buy_blocked", set())) \
+        | set(getattr(self, "_v7587_excluded", {}))
+    names = [n for n in found.values()]
+    del names
+    return [(code, name) for code, name in found.items()
+            if code not in skip and not any(token in name for token in _CBET28.EXCLUDE_NAME_TOKENS)]
+
+
+def _v7640_buy(self, item: dict[str, Any], mode: str) -> bool:
+    symbol = str(item["symbol"])
+    if symbol in self.broker.positions:
+        return False
+    try:
+        if self._v7638_hold_reason(symbol):
+            self.logger.warning("V7640 종가매수 보류 %s | %s", item.get("name"), self._v7638_hold_reason(symbol))
+            return False
+    except Exception:
+        pass
+    if mode == "catchup":
+        close = float(item["close"])
+        quote = SimpleNamespace(symbol=symbol, price=close, best_ask=close, best_bid=close,
+                                timestamp=datetime.now(KST), spread_pct=0.0, name=str(item.get("name", "")))
+    else:
+        fresh = self.client.get_quote(symbol)
+        quote = self.client.get_orderbook(symbol, fresh, side="buy")
+        self.latest_quotes[symbol] = quote
+    ask = float(getattr(quote, "best_ask", 0) or 0)
+    if ask <= 0:
+        return False
+    expected = _V753.align_stock_price(ask * (1.0 + self.settings.slippage_pct), upward=True)
+    quantity = math.floor(_CLOSE40.NOTIONAL / max(1.0, expected))
+    if quantity < 1 or expected * quantity * 1.001 > float(self.broker.cash):
+        self.logger.warning("V7640 종가매수 건너뜀 %s | 1주 가격이 100만원 초과 또는 예수금 부족", item.get("name"))
+        return False
+    tag = "11/30 종가 소급체결" if mode == "catchup" else "종가"
+    reason = f"V7640|{tag}|{item['reason']}|PAPER_ONLY"
+    signal = _V753.Signal(symbol, _V753.SignalAction.BUY, 130.0, reason, float(quote.price), datetime.now(KST),
+                          PATTERN, V7609_FIXED_STOP_LOSS_PCT, _SPLIT13.FIRST_TARGET)
+    identity = self._v7609_make_order_identity(side="BUY", symbol=symbol, source="AUTO_CLOSE_BUY_V7640",
+                                               source_id=f"V7640|{item['day']}")
+
+    def execute() -> Any:
+        fill = self.broker.buy(symbol, quantity, quote, reason, stop_loss_pct=_SPLIT13.HARD_STOP,
+                               take_profit_pct=_SPLIT13.FIRST_TARGET, pattern=PATTERN)
+        try:
+            self.strategy.mark_entry(symbol)
+        except Exception:
+            pass
+        self.last_position_observation_at[symbol] = fill.timestamp
+        self._v7613_register_first(symbol, signal)      # 다음 날부터 분봉 분할매수 1차로 관리
+        self._print_buy(fill, self.broker.positions[symbol], signal)
+        return fill
+
+    try:
+        fill = self._v7609_run_order_intent(identity, {"kind": "V7640_CLOSE_BUY", "symbol": symbol},
+                                            execute, duplicate_result=None)
+    except Exception as exc:
+        self.logger.warning("V7640 종가매수 실패 %s | %s", item.get("name"), type(exc).__name__)
+        return False
+    if fill is None:
+        return False
+    self.logger.warning("V7640 %s 매수 %s %d주 %s원 | %s", tag, self._label(symbol), int(fill.quantity),
+                        f"{float(fill.price):,.0f}", item["reason"][:80])
+    return True
+
+
+def _v7640_step(self, now: datetime) -> None:
+    now = now.astimezone(KST)
+    mode = _CLOSE40.mode(now)
+    if not mode:
+        return
+    day = _CLOSE40.target_day(now)
+    data = self._v7640_load()
+    state = data["days"].setdefault(day, {"phase": "init", "bought": [], "signals": [], "checked": 0})
+    if state.get("phase") == "done":
+        return
+    mono = time.monotonic()
+    if mono < float(getattr(self, "_v7640_next", 0.0)):
+        return
+    self._v7640_next = mono + 0.7
+    if state["phase"] == "init":
+        todo = self._v7640_universe()
+        state.update(phase="scan", todo=todo, signals=[], checked=0, started=now.isoformat())
+        self.logger.warning("V7640 일봉 종가매수 검사 시작(%s 기준) | 후보 %d종목", day, len(todo))
+        return
+    if state["phase"] == "scan":
+        if "todo" not in state:                    # 재시작: 검사부터 다시
+            state["phase"] = "init"
+            return
+        for _ in range(2):
+            if not state["todo"]:
+                break
+            code, name = state["todo"].pop(0)
+            state["checked"] += 1
+            try:
+                rows = self._v7628_daily_rows(code)
+            except Exception:
+                continue
+            if mode == "catchup":
+                rows = [r for r in rows if str(r["d"]) <= day]     # 12/1 장전(NXT) 줄은 빼고 11/30까지만
+            if not rows or str(rows[-1]["d"]) != day:
+                continue
+            reason = _CLOSE40.signal(rows, v7628_signal=_CBET28.signal, v7639_classify=_WATCH39.classify)
+            if reason is None or _v7637_hot_hit([float(r["c"]) for r in rows[:-1]]) is not None:
+                continue
+            if not name:
+                name = str(getattr(self, "names", {}).get(code) or code)
+            state["signals"].append({"symbol": code, "name": name, "day": day, "close": float(rows[-1]["c"]),
+                                     "reason": reason})
+        if not state["todo"] or mode == "buy":
+            state["phase"] = "buy"
+            self.logger.warning("V7640 검사 끝(%s) | %d종목 검사 · 신호 %d종목: %s", day, state["checked"],
+                                len(state["signals"]), ", ".join(x["name"] for x in state["signals"][:20]))
+            self._v7640_persist()
+        return
+    if state["phase"] == "buy":
+        if mode not in {"buy", "catchup"}:
+            return
+        pending = [x for x in state["signals"] if x["symbol"] not in state["bought"]]
+        if not pending:
+            state["phase"] = "done"
+            self.logger.warning("V7640 종가매수 끝(%s) | %d종목 매수", day, len(state["bought"]))
+            self._v7640_persist()
+            return
+        item = pending[0]
+        if self._v7640_buy(item, mode):
+            state["bought"].append(item["symbol"])
+        else:
+            state.setdefault("skipped", []).append(item["symbol"])
+            state["signals"] = [x for x in state["signals"] if x["symbol"] != item["symbol"]]
+        self._v7640_persist()
+
+
+_V7640_BASE_DECORATE = V7600ThreeStageEngine._v7613_decorate_rows
+
+
+def _v7640_decorate(self, rows: list[dict[str, Any]], now: datetime) -> None:
+    try:
+        self._v7640_step(now)
+    except Exception as exc:
+        self._show_throttled_error("v7640-step", f"V7640 종가매수 단계 보류 | {type(exc).__name__}: {exc}", 120.0)
+    return _V7640_BASE_DECORATE(self, rows, now)
+
+
+for _name, _func in {"_v7640_load": _v7640_load, "_v7640_persist": _v7640_persist, "_v7640_universe": _v7640_universe,
+                     "_v7640_buy": _v7640_buy, "_v7640_step": _v7640_step, "_v7613_decorate_rows": _v7640_decorate}.items():
+    setattr(V7600ThreeStageEngine, _name, _func)
+del _name, _func
 
 
 def _run_idem001_regression() -> tuple[bool, str]:

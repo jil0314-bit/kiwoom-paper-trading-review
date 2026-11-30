@@ -1,0 +1,115 @@
+"""V7640 시험: 일봉 종가매수 3일 한정(11/30 소급·12/1·12/2), 분봉 1차로 등록. 주문·네트워크 없음."""
+from __future__ import annotations
+import json, sys, tempfile, types, unittest
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+_s = types.ModuleType("msvcrt"); _s.LK_NBLCK = 2; _s.LK_LOCK = 1; _s.LK_UNLCK = 0; _s.LK_NBRLCK = 4; _s.LK_RLCK = 3
+_s.locking = lambda *a, **k: None; sys.modules.setdefault("msvcrt", _s)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_v7613_engine as base
+import test_v7638_direct as t38
+import test_v7639_daily_watch as t39
+engine, KST = base.engine, base.KST
+import v7640_close_buy_rules as C
+
+
+def rows_ending(day: str, kind="ㄴ"):
+    rows = t39.rows_for(kind)
+    # 날짜를 day로 끝나게 다시 매긴다
+    from datetime import datetime as dt, timedelta
+    end = dt.strptime(day, "%Y%m%d")
+    for i, row in enumerate(reversed(rows)):
+        row["d"] = (end - timedelta(days=i)).strftime("%Y%m%d")
+    return rows
+
+
+class ModeTests(unittest.TestCase):
+    def test_windows(self):
+        k = lambda *a: datetime(*a, tzinfo=KST)
+        self.assertEqual(C.mode(k(2026, 11, 30, 23, 50)), "catchup")
+        self.assertEqual(C.mode(k(2026, 12, 1, 8, 30)), "catchup")
+        self.assertEqual(C.mode(k(2026, 12, 1, 9, 0)), "")
+        self.assertEqual(C.mode(k(2026, 12, 1, 15, 5)), "scan")
+        self.assertEqual(C.mode(k(2026, 12, 2, 15, 16)), "buy")
+        self.assertEqual(C.mode(k(2026, 12, 3, 15, 16)), "")          # 3일 지나면 꺼짐
+        self.assertEqual(C.target_day(k(2026, 12, 1, 8, 30)), "20261130")
+        self.assertEqual(C.target_day(k(2026, 12, 2, 15, 16)), "20261202")
+
+    def test_signal_either(self):
+        rows = rows_ending("20261130")
+        reason = C.signal(rows, v7628_signal=lambda r: None, v7639_classify=t39.W.classify)
+        self.assertIn("ㄴ 5일선 지지", reason)
+        self.assertIn("분봉로직 일봉판", C.signal(rows, v7628_signal=lambda r: {"reason": "x"}, v7639_classify=lambda r: None))
+        self.assertIsNone(C.signal(rows, v7628_signal=lambda r: None, v7639_classify=lambda r: None))
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        folder = self.folder = Path(self.tmp.name)
+        self.patches = [mock.patch.object(engine, name, folder / f"{name}.json") for name in
+                        ("V7613_STATE_FILE", "V7613_VIEW_FILE", "V7620_OVERRIDE_FILE", "V7638_FILE", "V7640_FILE")]
+        for p in self.patches:
+            p.start()
+        item = self.item = base.probe(folder)
+        item.broker = t38.Broker()
+        item.settings = item.broker.settings
+        item.strategy = SimpleNamespace(mark_exit=lambda s: None, mark_entry=lambda s: None)
+        item.last_position_observation_at = {}
+        item.names = {}
+        item._v7609_cost_rates = lambda: (0.00015, 0.0018)
+        item.buy_blocked = set()
+        self.daily = {"000777": rows_ending("20261130", "ㄴ") + [dict(d="20261201", o=1, h=1, l=1, c=1, v=1)],
+                      "000888": rows_ending("20261130", "below")}
+        item._v7628_daily_rows = lambda code: [dict(r) for r in self.daily[code]]
+        item._v7640_universe = lambda: [("000777", "지지종목"), ("000888", "아래종목")]
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def run_until_done(self, now):
+        for _ in range(20):
+            self.item._v7640_next = 0.0
+            self.item._v7640_step(now)
+            day = C.target_day(now)
+            if self.item._v7640_load()["days"].get(day, {}).get("phase") == "done":
+                break
+
+    def test_catchup_buys_at_1130_close_and_registers_split(self):
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        pos = self.item.broker.positions["000777"]
+        close = self.daily["000777"][-2]["c"]                       # 12/1 장전 줄은 빼고 11/30 종가
+        self.assertAlmostEqual(pos.entry_price, close, delta=close * 0.002)
+        self.assertGreaterEqual(pos.quantity * pos.entry_price, 900_000)
+        self.assertNotIn("000888", self.item.broker.positions)
+        self.assertEqual(self.item._v7613_info("000777")["tranche"], 1)   # 분봉 분할매수 1차로 등록
+        saved = json.loads((self.folder / "V7640_FILE.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["days"]["20261130"]["bought"], ["000777"])
+        # 다시 켜도 또 사지 않는다
+        fresh_positions = dict(self.item.broker.positions)
+        self.item._v7640_data = None
+        self.run_until_done(datetime(2026, 12, 1, 8, 40, tzinfo=KST))
+        self.assertEqual(self.item.broker.positions, fresh_positions)
+
+    def test_close_buy_outside_budget(self):
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        with mock.patch.object(engine, "V7630_CARRY_OUTSIDE_BUDGET", True):
+            self.assertEqual(self.item._v7613_committed(), 0.0)
+
+    def test_hold_all_blocks(self):
+        self.item._v7638_apply({"kind": "V7638_HOLD_ALL", "command_id": "h"})
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        self.assertNotIn("000777", self.item.broker.positions)
+
+    def test_nothing_after_dec2(self):
+        self.item._v7640_step(datetime(2026, 12, 3, 15, 16, tzinfo=KST))
+        self.assertEqual(self.item._v7640_load()["days"], {})
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]], verbosity=1)
