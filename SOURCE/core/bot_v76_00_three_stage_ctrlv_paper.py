@@ -44,12 +44,13 @@ import v7614_chart_panel as _CHART14
 import v7619_conservative_rules as _CONS19
 import v7620_command_rules as _CMD20
 import v7638_direct_rules as _DIRECT38
+import v7639_daily_watch_rules as _WATCH39
 import v7628_close_bet_rules as _CBET28
 import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-11-30 V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-11-30 V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -2771,6 +2772,21 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
     active_button.pack(side="left")
     history_button.pack(side="left", padx=4)
     release_button.pack(side="right")
+    # V7639: 일봉 관찰 창 열기(분봉 관찰 표는 그대로)
+    daily_button = ttk.Button(switch, text="일봉 관찰", style="Active.TButton", command=lambda: _v7639_open_window(root))
+    daily_button.pack(side="left", padx=4)
+
+    def daily_count() -> None:
+        try:
+            if not daily_button.winfo_exists():
+                return
+            data = _v7639_read(V7639_FILE)
+            if str(data.get("day", "")) == datetime.now(KST).strftime("%Y%m%d"):
+                daily_button.configure(text=f"일봉 관찰 {len(data.get('rows') or [])}")
+        except Exception:
+            pass
+        root.after(10000, daily_count)
+    root.after(2000, daily_count)
     ttk.Style(root).configure("V7620.Treeview", rowheight=24, font=("맑은 고딕", 10))   # V7633: 26→24
     mirror = ttk.Treeview(right, columns=("a", "b", "c", "d"), show="headings", height=2, selectmode="browse",   # V7633: 3→2줄
                           style="V7620.Treeview")
@@ -10350,6 +10366,201 @@ for _name, _func in {
 }.items():
     setattr(V7600ThreeStageEngine, _name, _func)
 del _name, _func
+
+
+# ---------------------------------------------------------------------------
+# V7639 (2026-11-30 형 지시): 일봉 관찰 — 4위 안에서 밀려난 테마·업종의 종목 중 일봉 조정·거래감소·5일선 위.
+# 규칙: v7639_daily_watch_rules.py. 수집기 자료는 읽기만 한다. 매수는 하지 않는다(관찰 목록만, 분봉 관찰은 그대로).
+V7639_COLLECTOR_DATA = Path.home() / "Documents" / "ChatGPT" / "전일대비상승100개종목 수집공통점분석기0181화면" / "collector" / "data"
+V7639_FILE = BASE_DIR.parent / "runtime_v7592" / "v7639_daily_watch.json"
+V7639_REBUILD_SECONDS = 30 * 60
+V7639_GAP_SECONDS = 1.0
+
+
+def _v7639_read(path: Path = None) -> dict[str, Any]:
+    try:
+        data = json.loads((path or V7639_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _v7639_step(self, now: datetime) -> None:
+    now = now.astimezone(KST)
+    if not (dt_time(8, 0) <= now.time() < dt_time(20, 0)):
+        return
+    state = getattr(self, "_v7639_state", None)
+    mono = time.monotonic()
+    today = now.strftime("%Y%m%d")
+    if not isinstance(state, dict) or state.get("day") != today:
+        state = self._v7639_state = {"day": today, "phase": "init", "next": 0.0, "todo": [], "rows": [],
+                                     "labels": {}, "checked": 0, "failed": 0}
+    if mono < float(state["next"]):
+        return
+    if state["phase"] == "idle":
+        in_session = dt_time(9, 0) <= now.time() < dt_time(15, 30)
+        if not in_session:
+            state["next"] = mono + 600.0
+            return
+        state["phase"] = "init"
+    if state["phase"] == "init":
+        try:
+            labels = _WATCH39.candidates(V7639_COLLECTOR_DATA, today)
+        except Exception as exc:
+            self._show_throttled_error("v7639:init", f"V7639 수집기 자료 읽기 실패 | {type(exc).__name__}", 600.0)
+            state["next"] = mono + 600.0
+            return
+        state.update(labels=labels, todo=sorted(labels), rows=[], checked=0, failed=0, phase="scan",
+                     started=now.isoformat())
+        self.logger.warning("V7639 일봉 관찰 검사 시작 | 4위 밖으로 밀린 테마·업종 종목 %d개", len(labels))
+        return
+    if state["phase"] == "scan":
+        state["next"] = mono + V7639_GAP_SECONDS
+        if state["todo"]:
+            code = state["todo"].pop(0)
+            state["checked"] += 1
+            try:
+                rows = self._v7628_daily_rows(code)
+            except Exception:
+                state["failed"] += 1
+                return
+            result = _WATCH39.classify(rows) if rows else None
+            if result is not None:
+                master = getattr(self, "_v7639_master_inverse", None)
+                if master is None:
+                    master = self._v7639_master_inverse = {c: n for n, c in _v7638_master_names().items()}
+                name = str(getattr(self, "names", {}).get(code) or master.get(code) or code)
+                held = code in getattr(self.broker, "positions", {})
+                state["rows"].append({"symbol": code, "name": name, "groups": state["labels"].get(code, []),
+                                      "held": held, **result})
+            return
+        order = {"ㄴ 5일선 지지": 0, "ㄱ 5일선 재안착": 1}
+        rows = sorted(state["rows"], key=lambda r: (order.get(r["type"], 9), r["dry"]))
+        payload = {"day": today, "built_at": now.isoformat(), "checked": state["checked"], "failed": state["failed"],
+                   "candidates": len(state["labels"]), "rows": rows}
+        V7639_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp = V7639_FILE.with_suffix(".tmp")
+        temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+        temp.replace(V7639_FILE)
+        self.logger.warning("V7639 일봉 관찰 %d종목 (후보 %d · 조회 실패 %d): %s", len(rows), len(state["labels"]),
+                            state["failed"], ", ".join(r["name"] for r in rows[:15]))
+        state["phase"] = "idle"
+        state["next"] = mono + V7639_REBUILD_SECONDS
+
+
+_V7639_BASE_DECORATE = V7600ThreeStageEngine._v7613_decorate_rows
+
+
+def _v7639_decorate(self, rows: list[dict[str, Any]], now: datetime) -> None:
+    try:
+        self._v7639_step(now)
+    except Exception as exc:
+        self._show_throttled_error("v7639-step", f"V7639 일봉 관찰 보류 | {type(exc).__name__}: {exc}", 300.0)
+    return _V7639_BASE_DECORATE(self, rows, now)
+
+
+V7600ThreeStageEngine._v7639_step = _v7639_step
+V7600ThreeStageEngine._v7613_decorate_rows = _v7639_decorate
+
+
+def _v7639_open_window(root: Any) -> None:
+    """일봉 관찰 창(글씨 크게). 두 번 누르면 오른쪽 차트에 그 종목 일봉."""
+    import tkinter as tk
+    from tkinter import ttk
+
+    old = getattr(root, "_v7639_window", None)
+    try:
+        if old is not None and old.winfo_exists():
+            old.deiconify()
+            old.lift()
+            return
+    except Exception:
+        pass
+    win = tk.Toplevel(root)
+    root._v7639_window = win
+    win.title("일봉 관찰 — 4위 밖으로 밀린 테마·업종 · 조정 · 거래감소 · 5일선 위")
+    win.configure(bg="#0d2238")
+    win.geometry("1180x620")
+    head_var = tk.StringVar(master=win, value="불러오는 중…")
+    tk.Label(win, textvariable=head_var, bg="#0d2238", fg="#e7f0f8", font=("맑은 고딕", 12, "bold"),
+             anchor="w", justify="left").pack(fill="x", padx=8, pady=(6, 2))
+    tk.Label(win, text="ㄴ 5일선 지지(조정 중에도 5일선 안 깸) 먼저 · ㄱ 5일선 재안착(깼다가 다시 올라섬) · "
+                       "두 번 누르면 오른쪽 차트에 일봉 · 관찰만(자동매수 없음)",
+             bg="#0d2238", fg="#9fb3c8", font=("맑은 고딕", 10), anchor="w").pack(fill="x", padx=8)
+    style = ttk.Style(win)
+    style.configure("V7639.Treeview", rowheight=28, font=("맑은 고딕", 11))
+    style.configure("V7639.Treeview.Heading", font=("맑은 고딕", 11, "bold"))
+    columns = (("type", "유형", 120), ("name", "종목", 130), ("change", "오늘", 76), ("close", "종가", 86),
+               ("ma5", "5일선", 86), ("rise", "1차상승", 78), ("pull", "조정", 70), ("dry", "거래(상승대비)", 110),
+               ("groups", "테마·업종 (4위 안→밖)", 360), ("note", "비고", 120))
+    frame = tk.Frame(win, bg="#0d2238")
+    frame.pack(fill="both", expand=True, padx=8, pady=6)
+    tree = ttk.Treeview(frame, columns=[c for c, _l, _w in columns], show="headings", style="V7639.Treeview")
+    for key, label, width in columns:
+        tree.heading(key, text=label)
+        tree.column(key, width=width, anchor="w" if key in {"groups", "name", "type", "note"} else "e",
+                    stretch=(key == "groups"))
+    bar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=bar.set)
+    bar.pack(side="right", fill="y")
+    tree.pack(side="left", fill="both", expand=True)
+    tree.tag_configure("up", foreground="#ff4b4b")
+    tree.tag_configure("down", foreground="#4ba3ff")
+    tree.tag_configure("ㄴ", background="#12324f")
+    tree.tag_configure("ㄱ", background="#1d2a40")
+    shown = {"stamp": None}
+
+    def refresh() -> None:
+        try:
+            if not win.winfo_exists():
+                return
+        except Exception:
+            return
+        data = _v7639_read(V7639_FILE)
+        stamp = data.get("built_at")
+        if stamp != shown["stamp"]:
+            shown["stamp"] = stamp
+            for iid in tree.get_children():
+                tree.delete(iid)
+            rows = data.get("rows") or []
+            for row in rows:
+                change = float(row.get("change", 0))
+                note = []
+                if row.get("held"):
+                    note.append("보유 중")
+                if row.get("hot"):
+                    note.append("급등 제외 대상")
+                values = (row.get("type", ""), row.get("name", ""), f"{change:+.2%}", f"{float(row.get('close', 0)):,.0f}",
+                          f"{float(row.get('ma5', 0)):,.0f}", f"+{float(row.get('rise', 0)):.0%}",
+                          f"{float(row.get('pullback', 0)):.1%}", f"{float(row.get('dry', 0)):.0%}",
+                          " · ".join(row.get("groups") or []), " · ".join(note))
+                tags = ("up" if change > 0 else "down" if change < 0 else "", str(row.get("type", " "))[:1])
+                tree.insert("", "end", iid=str(row.get("symbol")), values=values, tags=tags)
+            when = str(stamp or "")[11:16]
+            if stamp:
+                head_var.set(f"일봉 관찰 {len(rows)}종목  (후보 {data.get('candidates', 0)}개 검사 · {when} 기준 · 장중 30분마다 다시 계산)")
+            else:
+                head_var.set("아직 계산 전입니다. 엔진이 켜져 있으면 몇 분 안에 채워집니다.")
+        win.after(5000, refresh)
+
+    def open_chart(_event: Any = None) -> None:
+        selected = tree.selection()
+        if not selected:
+            return
+        code = str(selected[0])
+        name = str(tree.item(code, "values")[1])
+        chart = getattr(root, "_v7614_chart", None)
+        if chart is None:
+            return
+        try:
+            chart.show_symbol(code, name)
+            chart.set_timeframe("D")
+        except Exception:
+            pass
+
+    tree.bind("<Double-1>", open_chart, add="+")
+    tree.bind("<Return>", open_chart, add="+")
+    refresh()
 
 
 def _run_idem001_regression() -> tuple[bool, str]:
