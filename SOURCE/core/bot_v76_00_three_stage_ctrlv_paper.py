@@ -43,12 +43,13 @@ import v7613_split_rules as _SPLIT13
 import v7614_chart_panel as _CHART14
 import v7619_conservative_rules as _CONS19
 import v7620_command_rules as _CMD20
+import v7638_direct_rules as _DIRECT38
 import v7628_close_bet_rules as _CBET28
 import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-11-26 V7637 1차매수=눌림목+통합바닥(투매2회·1차+4%·1분5선)·돌파/옛바닥/패턴 끔·급등제외 5일50%/3일30% · V7636 화면(차트 십자선 유지·스크롤바·왼쪽끌기 전체보기·1분봉·5/20/60 굵게 · 등락률 빨강/파랑 · 합계칸 크게 · 보류내용 안 잘림) · V7635b 바닥매수 수정"
+BUILD_STAMP = "2026-11-30 V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -138,6 +139,9 @@ V7613_STATE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7613_split_positions.js
 V7613_VIEW_FILE = BASE_DIR.parent / "runtime_v7592" / "v7613_split_view.json"
 # V7620 형 지시(보유 종목 목표 %·이월, 오늘 장 약함) — 재시작에도 유지되는 원장
 V7620_OVERRIDE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7620_user_overrides.json"
+# V7638 (2026-11-30 형 지시): 형 직접 주문(수량·지정가)·매수 보류 원장 + 전 종목 이름표(이름으로 주문하려고)
+V7638_FILE = BASE_DIR.parent / "runtime_v7592" / "v7638_direct.json"
+V7638_MASTER_FILE = BASE_DIR.parent / "runtime_v7592" / "v7638_stock_master.json"
 # V7626 (2026-11-12): 그날 매수직전·보유까지 간 종목의 1분봉을 15:21부터 한 종목씩 받아 저장(재현 분석용).
 V7626_BAR_DIR = BASE_DIR.parent / "runtime_v7592" / "minute_bars"
 V7626_SAVE_FROM = dt_time(15, 21)
@@ -999,6 +1003,8 @@ def _v7609_command_route(action: str) -> str:
 
 def _v7609_apply_command(self: Any, command: dict[str, Any]) -> str:
     kind = str(command.get("kind", ""))
+    if kind.startswith("V7638_"):
+        return self._v7638_apply(command)
     if kind.startswith("V7620_"):
         return self._v7620_apply(command)
     if kind == "PAUSE_BUY":
@@ -2442,7 +2448,7 @@ V7620_ACTION_TEXT = {
     "IMMEDIATE_SELL": "즉시 전량 매도", "IMMEDIATE_BUY": "즉시 매수(1차)", "PAUSE_BUY": "신규매수 전체 중지",
     "INCLUDE": "감시 목록에 편입", "EXCLUDE": "감시·자동매수에서 제외",
 }
-V7620_HINT = "예) 5% 수익나면 팔아 · 지금 손절해 · 지금 사 · 빼 · 10,000원에 매수 · 오늘 장 약하다 · 테마 강하다 에코프로"
+V7620_HINT = "예) 삼성전자 4주 20만원에 매수 · 300만원어치 사 · 10주 매도 · 절반 팔아 · 모든 종목 매수 보류 · 매수 보류 해제 · 에코프로 매수 보류 · 5% 수익나면 팔아"
 
 
 def _v7634_tranche_text(tranches: Any) -> str:
@@ -2797,6 +2803,25 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
             rows.append(("v7620:weak", ("초보수", "시장 전체", "오늘 장 약함 → 신규 1차·추가매수 중단 (매도는 그대로)", "오늘 장 종료")))
         return rows
 
+    def direct_rows() -> list[tuple[str, tuple[str, str, str, str]]]:
+        """V7638: 전체/종목 매수 보류와 지정가 대기 주문."""
+        rows = []
+        data = _v7638_read(V7638_FILE)
+        if data.get("hold_all"):
+            rows.append(("v7638:all", ("매수보류", "모든 종목", "자동매수 전부 멈춤(신규 1차·2·3차·종가배팅) · 매도·형 직접 주문은 그대로", "해제·오늘 장 종료")))
+        for symbol, item in sorted((data.get("hold") or {}).items()):
+            rows.append((f"v7638:hold:{symbol}", ("매수보류", str(item.get("name") or symbol), "이 종목 자동매수 멈춤(신규 1차·추가매수) · 매도는 그대로", "해제할 때까지")))
+        for order in data.get("orders") or []:
+            if order.get("status") != "대기":
+                continue
+            side = "매수" if order.get("side") == "BUY" else "매도"
+            qty = int(order.get("quantity") or 0)
+            how = f"{qty:,}주" if qty else (f"{float(order.get('amount') or 0):,.0f}원어치" if order.get("amount") else
+                                           ("1차 금액" if side == "매수" else str(order.get("sell_mode") or "전량")))
+            rows.append((f"v7638:order:{order.get('id')}", ("대기주문", str(order.get("name") or order.get("symbol")),
+                         f"지정가 {float(order.get('price') or 0):,.0f}원 {how} {side} · 그 값 오면 바로 체결", "오늘 장 종료")))
+        return rows
+
     def history_rows() -> list[tuple[str, tuple[str, str, str, str]]]:
         rows = []
         for stamp, kind_text, summary, command_id in reversed(own_history[-40:]):
@@ -2813,8 +2838,8 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
         try:
             if not mirror.winfo_exists():
                 return
-            actives = [(f"orig:{iid}", tuple(str(v) for v in active_tree.item(iid, "values"))[:4])
-                       for iid in active_tree.get_children()] + override_rows()
+            actives = direct_rows() + [(f"orig:{iid}", tuple(str(v) for v in active_tree.item(iid, "values"))[:4])
+                                       for iid in active_tree.get_children()] + override_rows()
             active_button.configure(text=f"걸려 있는 지시 {len(actives)}건")
             rows = actives if mode["tab"] == "active" else history_rows()
             selected = mirror.selection()
@@ -2845,8 +2870,8 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
 
     def refresh_once() -> None:
         try:
-            actives = [(f"orig:{iid}", tuple(str(v) for v in active_tree.item(iid, "values"))[:4])
-                       for iid in active_tree.get_children()] + override_rows()
+            actives = direct_rows() + [(f"orig:{iid}", tuple(str(v) for v in active_tree.item(iid, "values"))[:4])
+                                       for iid in active_tree.get_children()] + override_rows()
             for iid, values in (actives if mode["tab"] == "active" else history_rows()):
                 if not mirror.exists(iid):
                     mirror.insert("", "end", iid=iid, values=values)
@@ -2867,6 +2892,25 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
             if active_tree.exists(original):
                 active_tree.selection_set(original)
                 buttons["4"].invoke()            # 원래 '선택 요청 취소' 확인창 → 해제
+            return
+        if iid == "v7638:all":
+            if messagebox.askyesno("매수 보류 해제", "모든 종목 매수 보류를 풀고 다시 로직대로 자동매수할까요?"):
+                submit({"kind": "V7638_HOLD_ALL_OFF", "note": "목록에서 해제"}, "전체 보류 해제")
+            return
+        if iid.startswith("v7638:hold:"):
+            symbol = iid.rsplit(":", 1)[1]
+            name = str(mirror.item(iid, "values")[1])
+            if messagebox.askyesno("매수 보류 해제", f"{name} 매수 보류를 풀까요?"):
+                submit({"kind": "V7638_HOLD_OFF", "symbol": symbol, "name": name, "note": "목록에서 해제"}, "종목 보류 해제")
+            return
+        if iid.startswith("v7638:order:"):
+            values = mirror.item(iid, "values")
+            if messagebox.askyesno("대기 주문 취소", f"{values[1]} {values[2]} 주문을 취소할까요?"):
+                data = _v7638_read(V7638_FILE)
+                target = next((o for o in data.get("orders") or [] if f"v7638:order:{o.get('id')}" == iid), None)
+                if target is not None:
+                    submit({"kind": "V7638_CANCEL", "symbol": str(target.get("symbol", "")),
+                            "name": str(target.get("name", "")), "note": "목록에서 취소"}, "대기 주문 취소")
             return
         if iid == "v7620:weak":
             if messagebox.askyesno("초보수 해제", "오늘 초보수 모드(신규 1차·추가매수 중단)를 해제할까요?"):
@@ -2914,8 +2958,21 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
             return "break"
         symbol, name = current_selection()
         known, held = known_names()
-        result = _CMD20.interpret(text, selected_symbol=symbol, selected_name=name, known_names=known, held=held)
         state["text"] = text
+        # V7638: 형 직접 지시(수량·지정가 주문, 매수 보류)를 먼저 본다 — 전 종목 이름표로 이름 주문 가능
+        direct = _DIRECT38.interpret(text, selected_symbol=symbol, selected_name=name,
+                                     known_names={**_v7638_master_names(), **known}, held=held)
+        if direct is not None:
+            for variable, _color in note_vars[1:]:
+                variable.set("")
+            state["pending"] = ("v7638", direct)
+            if direct.errors:
+                meaning_var.set(f"해석: {direct.summary or '적용 불가'}")
+                own_error.set(" · ".join(direct.errors))
+            else:
+                meaning_var.set(f"해석: {direct.summary}  → 맞으면 [적용]")
+            return "break"
+        result = _CMD20.interpret(text, selected_symbol=symbol, selected_name=name, known_names=known, held=held)
         if result is not None:
             for variable, _color in note_vars[1:]:
                 variable.set("")              # 직전 기존 해석의 빨강·노랑 안내가 남지 않게
@@ -2955,6 +3012,21 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
             return       # 해석을 보여준 뒤 한 번 더 눌러야 실행(오해석 주문 방지)
         source, item = state["pending"]
         if source == "blocked":
+            return
+        if source == "v7638":
+            if item.errors:
+                own_error.set(" · ".join(item.errors))
+                return
+            kind_text = {"V7638_BUY": "형 직접 매수", "V7638_SELL": "형 직접 매도", "V7638_HOLD_ALL": "전체 매수 보류",
+                         "V7638_HOLD_ALL_OFF": "전체 보류 해제", "V7638_HOLD": "종목 매수 보류",
+                         "V7638_HOLD_OFF": "종목 보류 해제", "V7638_CANCEL": "대기 주문 취소"}.get(item.kind, item.kind)
+            submit({"kind": item.kind, "symbol": item.symbol, "name": item.name, "quantity": item.quantity,
+                    "amount": item.amount, "price": item.price, "sell_mode": item.sell_mode,
+                    "sell_value": item.sell_value, "note": state["text"], "summary": item.summary}, kind_text)
+            meaning_var.set(f"접수: {item.summary} — 결과는 오른쪽 '시간대별 이력'에 표시됩니다.")
+            state["pending"] = None
+            state["text"] = ""
+            entry.delete("1.0", "end")
             return
         if source == "v7620":
             if item.errors:
@@ -9897,6 +9969,387 @@ def _run_state005_invariant_regression() -> tuple[bool, str]:
         if line.strip()
     )
     return False, output[-1200:] or f"exit={completed.returncode}"
+
+
+# ---------------------------------------------------------------------------
+# V7638 (2026-11-30 형 지시): 형 직접 지시 최우선 — 수량·지정가 주문, 전체/종목 매수 보류, 대기 주문.
+# 규칙·해석은 v7638_direct_rules.py(순수). 여기서는 PAPER 장부에 기존 매수·매도 경로로만 체결한다.
+# 형 직접 주문은 시장가드·13시·운용한도·보류에 막히지 않는다. 예수금이 모자라면 거절.
+V7638_TICK_SECONDS = 2.0
+V7638_MASTER_MARKETS = ("0", "10", "8")        # 코스피 · 코스닥 · ETF
+
+
+def _v7638_today() -> str:
+    return datetime.now(KST).strftime("%Y%m%d")
+
+
+def _v7638_read(path: Path = None) -> dict[str, Any]:
+    path = path or V7638_FILE
+    data: dict[str, Any] = {"date": _v7638_today(), "hold_all": {}, "hold": {}, "orders": []}
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            data["date"] = str(loaded.get("date") or data["date"])
+            data["hold_all"] = dict(loaded.get("hold_all") or {})
+            data["hold"] = dict(loaded.get("hold") or {})
+            data["orders"] = [dict(o) for o in (loaded.get("orders") or []) if isinstance(o, dict)]
+    except FileNotFoundError:
+        pass
+    except Exception:
+        pass
+    if data["date"] != _v7638_today():
+        # 날이 바뀌면: 전체 보류·지정가 대기 주문은 끝(오늘만 유효), 종목 보류는 형이 풀 때까지 유지
+        data = {"date": _v7638_today(), "hold_all": {}, "hold": data["hold"],
+                "orders": [o for o in data["orders"] if o.get("status") != "대기"][-50:]}
+    return data
+
+
+def _v7638_master_names(path: Path = None) -> dict[str, str]:
+    try:
+        loaded = json.loads((path or V7638_MASTER_FILE).read_text(encoding="utf-8"))
+        names = loaded.get("names") if isinstance(loaded, dict) else None
+        return {str(k): str(v) for k, v in (names or {}).items()}
+    except Exception:
+        return {}
+
+
+def _v7638_data(self) -> dict[str, Any]:
+    cached = getattr(self, "_v7638_cache", None)
+    if isinstance(cached, dict) and cached.get("date") == _v7638_today():
+        return cached
+    data = _v7638_read(V7638_FILE)
+    self._v7638_cache = data
+    return data
+
+
+def _v7638_save(self, data: dict[str, Any]) -> None:
+    self._v7638_cache = data
+    V7638_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = V7638_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps({"saved_at": datetime.now(KST).isoformat(), **data}, ensure_ascii=False, indent=2),
+                    encoding="utf-8")
+    temp.replace(V7638_FILE)
+
+
+def _v7638_hold_reason(self, symbol: str) -> str:
+    data = self._v7638_data()
+    if data.get("hold_all"):
+        return "형 지시: 모든 종목 매수 보류"
+    item = data.get("hold", {}).get(str(symbol))
+    if isinstance(item, dict):
+        return f"형 지시: {item.get('name') or symbol} 매수 보류"
+    return ""
+
+
+_V7638_BASE_BLOCKED = V7600ThreeStageEngine._v7619_blocked
+
+
+def _v7638_blocked(self, symbol: str, what: str, now: datetime | None = None) -> bool:
+    """자동매수(신규 1차·추가매수)의 마지막 관문. 형 보류가 먼저, 그다음 기존 초보수."""
+    try:
+        reason = self._v7638_hold_reason(symbol)
+    except Exception:
+        reason = ""
+    if reason:
+        self._show_throttled_error(f"v7638:{what}:{symbol}", f"V7638 {what} 보류 {self._label(symbol)} | {reason}", 60.0)
+        return True
+    return _V7638_BASE_BLOCKED(self, symbol, what, now)
+
+
+_V7638_BASE_CLOSE_BET = V7600ThreeStageEngine._v7628_buy
+
+
+def _v7638_close_bet(self, item: dict[str, Any], now: datetime) -> bool:
+    reason = ""
+    try:
+        reason = self._v7638_hold_reason(str(item.get("symbol", "")))
+    except Exception:
+        pass
+    if reason:
+        self.logger.warning("V7638 종가배팅 보류 %s | %s", item.get("name", item.get("symbol", "")), reason)
+        return False
+    return _V7638_BASE_CLOSE_BET(self, item, now)
+
+
+def _v7638_quote(self, symbol: str, side: str) -> Any:
+    fresh = self.client.get_quote(symbol)
+    quote = self.client.get_orderbook(symbol, fresh, side=side)
+    self.latest_quotes[symbol] = quote
+    name = str(getattr(quote, "name", "") or "")
+    if name and hasattr(self, "names"):
+        self.names[symbol] = name
+    return quote
+
+
+def _v7638_add_unlimited(self, symbol: str, quantity: int, quote: Any, reason: str) -> Any:
+    """보유 종목에 형 지시만큼 더 산다(종목 1천만원 한도 없음, 예수금 안에서). 평단은 가중평균."""
+    broker = self.broker
+    position = broker.positions[symbol]
+    price = _V753.align_stock_price(float(quote.best_ask) * (1.0 + broker.settings.slippage_pct), upward=True)
+    gross = price * quantity
+    fee = gross * broker.settings.commission_pct
+    if gross + fee > float(broker.cash) + 1e-6:
+        raise ValueError("예수금 부족")
+    old_quantity = int(position.quantity)
+    new_quantity = old_quantity + quantity
+    weighted = (float(position.entry_price) * old_quantity + price * quantity) / max(1, new_quantity)
+    broker.sequence += 1
+    broker.cash -= gross + fee
+    now = datetime.now(KST)
+    position.quantity = new_quantity
+    position.entry_price = weighted
+    position.entry_fee = float(position.entry_fee) + fee
+    position.entry_time = now
+    position.highest_price = max(float(position.highest_price), price)
+    position.target_order_active = True
+    fill = _V753.Fill(f"PAPER-{broker.sequence:06d}", now, symbol, "BUY", quantity, price, fee, 0.0, -fee, reason,
+                      pattern=position.pattern)
+    broker._record_fill(fill)
+    broker.save_state()
+    return fill
+
+
+def _v7638_buy_now(self, order: dict[str, Any], quote: Any) -> str:
+    symbol = str(order["symbol"])
+    name = str(order.get("name") or symbol)
+    expected = _V753.align_stock_price(float(quote.best_ask) * (1.0 + self.settings.slippage_pct), upward=True)
+    quantity = _DIRECT38.buy_quantity(order, expected)
+    if quantity < 1:
+        raise ValueError(f"1주 가격({expected:,.0f}원)이 지시 금액보다 큽니다")
+    commission = float(getattr(self.settings, "commission_pct", 0.0) or 0.0)
+    if expected * quantity * (1.0 + commission) > float(self.broker.cash):
+        raise ValueError(f"예수금 부족 (필요 {expected * quantity:,.0f}원)")
+    reason = f"V7638 형직접매수 {quantity:,}주" + (f" 지정가{float(order['price']):,.0f}" if order.get("price") else "")
+    position = self.broker.positions.get(symbol)
+    pattern = str(getattr(position, "pattern", "") or "형직접매수")
+    identity = self._v7609_make_order_identity(side="BUY", symbol=symbol, source="MANUAL_APPROVAL",
+                                               source_id=f"V7638|{order['id']}", approval_id=f"V7638|{order['id']}")
+
+    def execute() -> str:
+        held = self.broker.positions.get(symbol)
+        if held is None:
+            fill = self.broker.buy(symbol, quantity, quote, reason, stop_loss_pct=V7609_FIXED_STOP_LOSS_PCT,
+                                   take_profit_pct=V7609_TAKE_PROFIT_PCT, pattern=pattern)
+            try:
+                self.strategy.mark_entry(symbol)
+            except Exception:
+                pass
+        else:
+            fill = self._v7638_add_unlimited(symbol, quantity, quote, reason)
+        self.last_position_observation_at[symbol] = fill.timestamp
+        self._enforce_gem_orders(symbol, announce=True)
+        if self._v7609_enforce_fixed_stop(symbol):
+            self.broker.save_state()
+        signal = _V753.Signal(symbol, _V753.SignalAction.BUY, 999.0, reason, float(quote.price), datetime.now(KST),
+                              pattern, V7609_FIXED_STOP_LOSS_PCT, V7609_TAKE_PROFIT_PCT)
+        self._print_buy(fill, self.broker.positions[symbol], signal)
+        return f"{name} {fill.quantity:,}주 {fill.price:,.0f}원 매수 체결(PAPER)"
+
+    return str(self._v7609_run_order_intent(identity, {"kind": "V7638_BUY", "symbol": symbol, "approval_id": order["id"]},
+                                            execute, duplicate_result="이미 처리한 같은 형 주문입니다."))
+
+
+def _v7638_sell_now(self, order: dict[str, Any]) -> str:
+    symbol = str(order["symbol"])
+    name = str(order.get("name") or symbol)
+    if symbol not in self.broker.positions:
+        raise ValueError(f"{name}은(는) 보유 중이 아닙니다")
+    mode = str(order.get("sell_mode") or "전량")
+    value = float(order.get("sell_value") or 0) or None
+    position = self.broker.positions[symbol]
+    if mode == "수량" and value and int(value) >= int(position.quantity):
+        mode, value = "전량", None
+    identity = self._v7609_make_order_identity(side="SELL", symbol=symbol, source="MANUAL_APPROVAL",
+                                               source_id=f"V7638|{order['id']}", approval_id=f"V7638|{order['id']}")
+
+    def execute() -> str:
+        result = self._manual_sell(symbol, mode, value)
+        if symbol in self.broker.positions:
+            self._enforce_gem_orders(symbol, announce=False)     # 남은 수량 목표가 다시 계산
+        return f"{name} {mode} 매도 · {result}"
+
+    return str(self._v7609_run_order_intent(identity, {"kind": "V7638_SELL", "symbol": symbol, "approval_id": order["id"]},
+                                            execute, duplicate_result="이미 처리한 같은 형 주문입니다."))
+
+
+def _v7638_try(self, order: dict[str, Any]) -> str | None:
+    """지금 조건이 맞으면 체결하고 결과 문장을, 아직이면 None을 돌려준다."""
+    symbol = str(order["symbol"])
+    if order["side"] == "BUY":
+        quote = self._v7638_quote(symbol, "buy")
+        ask = float(getattr(quote, "best_ask", 0) or 0)
+        if not _DIRECT38.buy_ready(order, ask):
+            order["last_seen"] = ask
+            return None
+        return self._v7638_buy_now(order, quote)
+    quote = self._v7638_quote(symbol, "sell")
+    bid = float(getattr(quote, "best_bid", 0) or 0)
+    if not _DIRECT38.sell_ready(order, bid):
+        order["last_seen"] = bid
+        return None
+    return self._v7638_sell_now(order)
+
+
+def _v7638_apply(self, command: dict[str, Any]) -> str:
+    """대시보드 형 직접 지시를 엔진 스레드에서 적용한다."""
+    kind = str(command.get("kind", ""))
+    symbol = str(command.get("symbol", "") or "").strip().upper()
+    name = str(command.get("name", "") or symbol)
+    now = datetime.now(KST)
+    data = self._v7638_data()
+    note = str(command.get("note", ""))[:200]
+    if kind == "V7638_HOLD_ALL":
+        data["hold_all"] = {"at": now.isoformat(), "note": note}
+        self._v7638_save(data)
+        self.logger.warning("V7638 형 지시: 모든 종목 자동매수 보류 | %s", note[:80])
+        return "모든 종목 자동매수를 보류했습니다(신규 1차·2·3차·종가배팅). 매도와 형 직접 주문은 그대로 합니다. '매수 보류 해제'로 풀거나 오늘 장 끝나면 풀립니다."
+    if kind == "V7638_HOLD_ALL_OFF":
+        had = bool(data.get("hold_all"))
+        data["hold_all"] = {}
+        self._v7638_save(data)
+        self.logger.warning("V7638 형 지시: 모든 종목 매수 보류 해제")
+        return "모든 종목 매수 보류를 풀었습니다. 다시 로직대로 자동매수합니다." if had else "걸려 있는 전체 매수 보류가 없습니다."
+    if kind == "V7638_CANCEL":
+        cancelled = 0
+        for order in data["orders"]:
+            if order.get("status") == "대기" and (not symbol or order.get("symbol") == symbol):
+                order["status"], order["result"] = "취소", "형 지시로 취소"
+                cancelled += 1
+        self._v7638_save(data)
+        return f"대기 주문 {cancelled}건을 취소했습니다." if cancelled else "취소할 대기 주문이 없습니다."
+    if not re.fullmatch(r"[0-9][0-9A-Z]{5}", symbol):
+        raise ValueError("종목코드 6자리가 필요합니다")
+    if kind == "V7638_HOLD":
+        data["hold"][symbol] = {"name": name, "at": now.isoformat(), "note": note}
+        self._v7638_save(data)
+        self.logger.warning("V7638 형 지시: %s 자동매수 보류", self._label(symbol))
+        return f"{name} 자동매수를 보류했습니다(신규 1차·추가매수). 매도는 그대로. '{name} 보류 해제'까지 유지됩니다."
+    if kind == "V7638_HOLD_OFF":
+        removed = data["hold"].pop(symbol, None)
+        self._v7638_save(data)
+        return f"{name} 매수 보류를 풀었습니다." if removed else f"{name}에 걸린 매수 보류가 없습니다."
+    if kind not in {"V7638_BUY", "V7638_SELL"}:
+        raise ValueError(f"지원하지 않는 형 직접 지시: {kind}")
+    order = {
+        "id": str(command.get("command_id") or command.get("id") or f"{now:%H%M%S%f}"),
+        "side": "BUY" if kind == "V7638_BUY" else "SELL",
+        "symbol": symbol, "name": name,
+        "quantity": int(command.get("quantity") or 0), "amount": float(command.get("amount") or 0),
+        "price": float(command.get("price") or 0),
+        "sell_mode": str(command.get("sell_mode") or ""), "sell_value": float(command.get("sell_value") or 0),
+        "created_at": now.isoformat(), "status": "대기", "note": note,
+    }
+    if order["side"] == "SELL" and symbol not in self.broker.positions:
+        raise ValueError(f"{name}은(는) 보유 중이 아닙니다")
+    if any(o.get("id") == order["id"] for o in data["orders"]):
+        return "이미 접수한 같은 지시입니다."
+    result = self._v7638_try(order)
+    if result is None:
+        if not order["price"]:
+            raise ValueError("호가가 없어 지금 주문할 수 없습니다")
+        data["orders"].append(order)
+        self._v7638_save(data)
+        side = "매수" if order["side"] == "BUY" else "매도"
+        seen = float(order.get("last_seen") or 0)
+        return (f"{name} 지정가 {order['price']:,.0f}원 {side} 대기 등록 (지금 호가 {seen:,.0f}원) · "
+                f"그 값이 오면 바로 체결 · 오늘 장 끝나면 자동 취소")
+    order["status"], order["result"], order["done_at"] = "체결", result, now.isoformat()
+    data["orders"].append(order)
+    data["orders"] = data["orders"][-60:]
+    self._v7638_save(data)
+    self.logger.warning("V7638 형 직접 주문 %s", result)
+    return result
+
+
+def _v7638_refresh_master(self) -> None:
+    """전 종목 이름표를 하루 한 번 받는다(이름으로 지시하려고). 실패해도 매매에는 영향 없음."""
+    try:
+        loaded = json.loads(V7638_MASTER_FILE.read_text(encoding="utf-8"))
+        if str(loaded.get("date")) == _v7638_today() and loaded.get("names"):
+            return
+    except Exception:
+        pass
+    query = getattr(self.client, "_v7628_query", None)
+    if query is None:
+        return
+    names: dict[str, str] = {}
+    for market in V7638_MASTER_MARKETS:
+        cont, key = "", ""
+        for _page in range(30):
+            headers = {"cont-yn": cont, "next-key": key} if cont == "Y" and key else {}
+            data = query(api_id="ka10099", endpoint="/api/dostk/stkinfo", body={"mrkt_tp": market},
+                         required_any=("list", "return_code"), extra_headers=headers)
+            for row in list(data.get("list") or []):
+                code = str(row.get("code", "")).strip().upper()
+                name = str(row.get("name", "")).strip()
+                if name and re.fullmatch(r"[0-9][0-9A-Z]{5}", code):
+                    names.setdefault(name, code)
+            last = dict(getattr(self.client, "_last_response_headers", {}) or {})
+            cont, key = str(last.get("cont-yn", "")), str(last.get("next-key", ""))
+            if cont != "Y" or not key:
+                break
+            time.sleep(0.25)
+    if len(names) < 500:
+        raise ValueError(f"종목 이름표가 너무 적습니다({len(names)}개)")
+    V7638_MASTER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = V7638_MASTER_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps({"date": _v7638_today(), "names": names}, ensure_ascii=False), encoding="utf-8")
+    temp.replace(V7638_MASTER_FILE)
+    self.logger.warning("V7638 전 종목 이름표 저장 %d개(이름으로 형 지시 가능)", len(names))
+
+
+def _v7638_tick(self) -> None:
+    mono = time.monotonic()
+    if mono - float(getattr(self, "_v7638_tick_mono", 0.0)) < V7638_TICK_SECONDS:
+        return
+    self._v7638_tick_mono = mono
+    if not getattr(self, "_v7638_master_tried", "") == _v7638_today():
+        self._v7638_master_tried = _v7638_today()
+        try:
+            self._v7638_refresh_master()
+        except Exception as exc:
+            self.logger.warning("V7638 종목 이름표 받기 실패(매매 영향 없음) | %s", type(exc).__name__)
+    data = self._v7638_data()
+    waiting = [o for o in data["orders"] if o.get("status") == "대기"]
+    if not waiting:
+        return
+    changed = False
+    for order in waiting:
+        try:
+            result = self._v7638_try(order)
+        except Exception as exc:
+            order["status"], order["result"] = "실패", f"{type(exc).__name__}: {exc}"[:160]
+            changed = True
+            self.logger.warning("V7638 형 대기 주문 실패 %s | %s", order.get("name"), order["result"])
+            continue
+        if result is not None:
+            order["status"], order["result"], order["done_at"] = "체결", result, datetime.now(KST).isoformat()
+            changed = True
+            self.logger.warning("V7638 형 대기 주문 체결 %s", result)
+    if changed:
+        self._v7638_save(data)
+
+
+_V7638_BASE_MONITOR = V7600ThreeStageEngine._monitor_one_position
+
+
+def _v7638_monitor(self) -> bool:
+    try:
+        self._v7638_tick()
+    except Exception as exc:
+        self._show_throttled_error("v7638:tick", f"V7638 형 대기 주문 확인 오류 | {type(exc).__name__}", 60.0)
+    return _V7638_BASE_MONITOR(self)
+
+
+for _name, _func in {
+    "_v7638_data": _v7638_data, "_v7638_save": _v7638_save, "_v7638_hold_reason": _v7638_hold_reason,
+    "_v7619_blocked": _v7638_blocked, "_v7628_buy": _v7638_close_bet, "_v7638_quote": _v7638_quote,
+    "_v7638_add_unlimited": _v7638_add_unlimited, "_v7638_buy_now": _v7638_buy_now, "_v7638_sell_now": _v7638_sell_now,
+    "_v7638_try": _v7638_try, "_v7638_apply": _v7638_apply, "_v7638_refresh_master": _v7638_refresh_master,
+    "_v7638_tick": _v7638_tick, "_monitor_one_position": _v7638_monitor,
+}.items():
+    setattr(V7600ThreeStageEngine, _name, _func)
+del _name, _func
 
 
 def _run_idem001_regression() -> tuple[bool, str]:

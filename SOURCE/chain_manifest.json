@@ -1,6 +1,6 @@
 {
   "version": "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER",
-  "built_at": "2026-11-26 V7637",
+  "built_at": "2026-11-30 V7638",
   "files": {
     "00_READ_FIRST_V76.md": "a4b0e16dc878862e9d4ed8dae21e7d7026b40801c74403e24a08f3dc04951e91",
     "3_START_V76_GUI.vbs": "bc6fa6922834d8978dd764c25b2620bec5628aad3a7d66cd92174608597eb258",
@@ -80,7 +80,7 @@
     "SOURCE/core/bot_v75_94_multi_admission_paper.py": "f05494490f81701f917ecfaa71e0945ff5b0cd17db685980657bbe3b16fdc982",
     "SOURCE/core/bot_v75_95_complete_locked_paper.py": "b93a206659308070b28b2dc4b539cd7b199054efcbef52731b924f8f43b4fca9",
     "SOURCE/core/bot_v75_9_1_daily_cumulative_volume_log_fix_paper.py": "6a11a73531314539a984343c980b320497a4a554d8b448bfa307eb2449378f0b",
-    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "bebebb708af64ff173d3581f6bee01b8e4a565112703188efb5568bd7dcc7284",
+    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "dda3505863bdce2e64889592e76e66302f699bf4d0db447e1c99b3b2c70badb6",
     "SOURCE/core/v7609_prebuy_rules.py": "2e16bdb87558bc4f52ad19d54c8b26851a09285c501615b2f9bfd1488020b8a4",
     "SOURCE/core/entry_quality_report_v3.py": "24ff4b247051bcc1a31377cf16c493ba8971f5c99cbe6a5580485bb9554ea905",
     "SOURCE/core/entry_quality_tracker.py": "faf7b211feee7060dfcfd4acb78efdb10d46abf9605b78c6b58a7bf7cea8ec8f",
@@ -153,7 +153,9 @@
     "tests/test_v7635_floor_fix.py": "b61ea1d48b3d8f08ebc86bbb58631d0af36e7b9a26382c818db96e39d104d916",
     "SOURCE/core/v7636_change_colors.py": "93eebe1ca66e6630651dfe09b6e51a11bacdc82e4f77eeceec1ef609aa23a33a",
     "tests/test_v7636_ui.py": "734335c0c50b239873724db69639d5bdcd8a3077e19526909e0f3b285fba0fdd",
-    "tests/test_v7637_unified.py": "3d859d5a3d02ae8dd8d2c061448dafe3ffe9613a322883a1947e6c10f359bc0c"
+    "tests/test_v7637_unified.py": "3d859d5a3d02ae8dd8d2c061448dafe3ffe9613a322883a1947e6c10f359bc0c",
+    "SOURCE/core/v7638_direct_rules.py": "332d6d6933e40e868f8b370995ad0bb12858afcecebb1fd137c4e5bbd690193e",
+    "tests/test_v7638_direct.py": "be9d327906dabb9ea3ff51b29a4a9cbebdcdb48dab82058419852756c8855a6d"
   },
-  "change_id": "V7637-UNIFIED-ENTRY-20261126"
+  "change_id": "V7638-DIRECT-ORDERS-20261130"
 }
