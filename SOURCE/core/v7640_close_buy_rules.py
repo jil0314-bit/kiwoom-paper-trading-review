@@ -54,6 +54,8 @@ def target_day(now: datetime) -> str:
 def signal(rows: list[dict], *, v7628_signal, v7639_classify) -> str | None:
     """두 신호 중 하나라도 맞으면 이유 문장, 아니면 None."""
     reasons = []
+    if not liquid(rows):
+        return None
     try:
         first = v7628_signal(rows)
     except Exception:
@@ -67,6 +69,33 @@ def signal(rows: list[dict], *, v7628_signal, v7639_classify) -> str | None:
     if second:
         reasons.append(f"{second['type']}·거래 {second['dry']:.0%}")
     return " + ".join(reasons) if reasons else None
+
+
+MIN_VALUE_TODAY = 1e9       # V7640b: 일봉판 신호도 같은 유동성 기준(오늘 10억 · 20일 평균 20억)
+MIN_VALUE_20 = 2e9
+PER_GROUP = 5               # V7640b: 같은 업종은 최대 5종목(같이 빠지는 쏠림 방지) — 거래 감소가 큰 순
+
+
+def liquid(rows: list[dict]) -> bool:
+    if len(rows) < 21:
+        return False
+    today = float(rows[-1]["c"]) * float(rows[-1]["v"])
+    recent = [float(r["c"]) * float(r["v"]) for r in rows[-21:-1]]
+    return today >= MIN_VALUE_TODAY and sum(recent) / len(recent) >= MIN_VALUE_20
+
+
+def cap_groups(signals: list[dict], group_of, per_group: int = PER_GROUP) -> list[dict]:
+    """같은 업종 최대 per_group 종목. 업종을 모르면 제한 없음. 순서는 그대로."""
+    seen: dict[str, int] = {}
+    out = []
+    for item in signals:
+        group = group_of(item["symbol"])
+        if group:
+            if seen.get(group, 0) >= per_group:
+                continue
+            seen[group] = seen.get(group, 0) + 1
+        out.append(item)
+    return out
 
 
 def hot(closes: list[float]) -> bool:
