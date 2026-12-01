@@ -38,6 +38,11 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(C.target_day(k(2026, 12, 1, 8, 30)), "20261130")
         self.assertEqual(C.target_day(k(2026, 12, 2, 15, 16)), "20261202")
 
+    def test_group_cap(self):
+        items = [{"symbol": f"00000{i}"} for i in range(8)]
+        kept = C.cap_groups(items, lambda code: "화장품" if code < "000006" else "")
+        self.assertEqual(len(kept), 7)                                   # 화장품 6개 중 5개만 + 업종 모름 2개
+
     def test_signal_either(self):
         rows = rows_ending("20261130")
         reason = C.signal(rows, v7628_signal=lambda r: None, v7639_classify=t39.W.classify)

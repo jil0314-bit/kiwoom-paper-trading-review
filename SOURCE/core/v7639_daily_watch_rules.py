@@ -37,6 +37,13 @@ RISE_VOLUME = 2.0
 PULLBACK_KEEP = 0.97
 DRY_RATIO = 0.50
 MIN_ROWS = 27
+# V7640b (2026-12-01 형 지시 "거래 자체가 너무 없는 것 빼고 엄격하게") — 재현 1,171건 근거:
+#   당일 거래대금 10억 미만 다음날+2% 52% / 30억 이상 60~65% · 거래(상승대비) 10% 미만 44% / 10~50% 58~62%
+#   조정 -25% 넘게 빠진 종목 54% / -15~-25% 61% → 아래 네 가지를 함께 건다(하루 평균 30.8건 → 12.2건, 61%)
+DRY_MIN = 0.10              # 거래가 상승 때의 10% 미만이면 '거래 자체가 없음'
+MAX_PULLBACK = 0.25         # 고점 대비 -25% 넘게 빠지면 제외
+MIN_VALUE_TODAY = 1e9       # 오늘 거래대금 10억 이상
+MIN_VALUE_20 = 2e9          # 20일 평균 거래대금 20억 이상
 
 CODE = re.compile(r"[0-9][0-9A-Z]{5}")
 DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.json$")
@@ -215,7 +222,14 @@ def classify(rows: list[dict]) -> dict | None:
     if c[k] > peak * PULLBACK_KEEP:
         return None
     dry = v[k] / rise_vol if rise_vol > 0 else 1.0
-    if dry > DRY_RATIO:
+    if dry > DRY_RATIO or dry < DRY_MIN:
+        return None
+    if c[k] / peak - 1.0 < -MAX_PULLBACK:
+        return None
+    if c[k] * v[k] < MIN_VALUE_TODAY:
+        return None
+    recent = [c[j] * v[j] for j in range(max(0, k - 20), k)]
+    if not recent or mean(recent) < MIN_VALUE_20:
         return None
     ma5 = _ma(c, k)
     if ma5 is None or c[k] < ma5:

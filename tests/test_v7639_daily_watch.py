@@ -17,7 +17,7 @@ import v7639_daily_watch_rules as W
 def rows_for(kind: str) -> list[dict]:
     """30일 평탄 → 2일 급등(+30%, 거래 5배) → 조정 3~4일(거래 줄어듦) → 오늘."""
     out, day = [], datetime(2026, 10, 1)
-    price, vol = 10000.0, 100000.0
+    price, vol = 10000.0, 300000.0
     for i in range(28):
         out.append(dict(d=(day + timedelta(days=i)).strftime("%Y%m%d"), o=price, h=price * 1.01, l=price * 0.99, c=price, v=vol))
     seq = [(11500, 600000), (13000, 500000)]                     # 1차 상승
@@ -33,7 +33,7 @@ def rows_for(kind: str) -> list[dict]:
     prev = price
     for j, (close, v) in enumerate(seq):
         out.append(dict(d=(day + timedelta(days=n + j)).strftime("%Y%m%d"), o=prev, h=max(prev, close) * 1.005,
-                        l=min(prev, close) * 0.995, c=close, v=v))
+                        l=min(prev, close) * 0.995, c=close, v=v * 3))      # V7640b 유동성 기준(20일 평균 20억) 넘게
         prev = close
     return out
 
@@ -45,6 +45,13 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(W.classify(rows_for("below")))        # 5일선 아래면 제외
         self.assertIsNone(W.classify(rows_for("heavy")))        # 거래가 안 줄면 제외
         self.assertIsNone(W.classify(rows_for("ㄴ")[:20]))       # 자료 부족
+        thin = rows_for("ㄴ")
+        for row in thin:
+            row["v"] = row["v"] / 10                               # 거래대금이 작으면 제외(V7640b)
+        self.assertIsNone(W.classify(thin))
+        dead = rows_for("ㄴ")
+        dead[-1]["v"] = dead[-3]["v"] * 0.05                       # 거래가 상승 때의 10% 미만 → 제외
+        self.assertIsNone(W.classify(dead))
 
     def test_cooling_top4_to_out(self):
         days = {

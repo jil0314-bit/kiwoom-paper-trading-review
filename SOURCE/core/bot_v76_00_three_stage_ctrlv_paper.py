@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-11-30 V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-01 V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -10357,6 +10357,12 @@ def _v7638_monitor(self) -> bool:
         self._v7638_tick()
     except Exception as exc:
         self._show_throttled_error("v7638:tick", f"V7638 형 대기 주문 확인 오류 | {type(exc).__name__}", 60.0)
+    watch = getattr(self, "_v7639_step", None)         # V7639b: 일봉 관찰도 감시 루프에서 진행(화면 갱신만으로는 너무 느렸음)
+    if watch is not None:
+        try:
+            watch(datetime.now(KST))
+        except Exception as exc:
+            self._show_throttled_error("v7639-step", f"V7639 일봉 관찰 보류 | {type(exc).__name__}: {exc}", 300.0)
     step = getattr(self, "_v7640_step", None)          # V7640 종가매수(3일 한정)는 감시 루프에서도 진행
     if step is not None:
         try:
@@ -10604,18 +10610,8 @@ def _v7640_persist(self) -> None:
 
 
 def _v7640_universe(self) -> list[tuple[str, str]]:
+    # V7640b (12/1 형 "항상 핫한 테마에서만"): 거래대금 상위 전체는 빼고, 최근 5일 상승률 상위 100 + 4위 밖으로 밀린 테마·업종만
     found: dict[str, str] = {}
-    try:
-        for market in ("001", "101"):
-            body = {"mrkt_tp": market, "mang_stk_incls": "0",
-                    "stex_tp": str(getattr(self.client.settings, "stex_tp", "1") or "1")}
-            for page in self.client._rank_pages("ka10032", body, max_pages=8):
-                for row in page.get("trde_prica_upper") or []:
-                    picked = _CBET28.prefilter(row) if isinstance(row, dict) else None
-                    if picked:
-                        found.setdefault(picked[0], picked[1])
-    except Exception as exc:
-        self.logger.warning("V7640 거래대금 상위 조회 실패(수집기 자료로 계속) | %s", type(exc).__name__)
     try:
         rankings = _WATCH39.ranking_days(V7639_COLLECTOR_DATA)
         for day in sorted(rankings)[-5:]:
@@ -10732,9 +10728,19 @@ def _v7640_step(self, now: datetime) -> None:
                 continue
             if not name:
                 name = str(getattr(self, "names", {}).get(code) or code)
+            watch = _WATCH39.classify(rows) or {}
             state["signals"].append({"symbol": code, "name": name, "day": day, "close": float(rows[-1]["c"]),
-                                     "reason": reason})
+                                     "reason": reason, "dry": float(watch.get("dry", 0.3) or 0.3)})
         if not state["todo"] or mode == "buy":
+            try:
+                sectors = _WATCH39.sector_map(V7639_COLLECTOR_DATA)
+            except Exception:
+                sectors = {}
+            ranked = sorted(state["signals"], key=lambda x: -float(x.get("dry", 0) or 0))
+            before = len(ranked)
+            state["signals"] = _CLOSE40.cap_groups(ranked, lambda code: sectors.get(code, ""))
+            if before != len(state["signals"]):
+                self.logger.warning("V7640 같은 업종 %d종목 넘는 %d종목 제외", _CLOSE40.PER_GROUP, before - len(state["signals"]))
             state["phase"] = "buy"
             self.logger.warning("V7640 검사 끝(%s) | %d종목 검사 · 신호 %d종목: %s", day, state["checked"],
                                 len(state["signals"]), ", ".join(x["name"] for x in state["signals"][:20]))
