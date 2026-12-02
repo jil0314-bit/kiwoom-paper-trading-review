@@ -1,4 +1,4 @@
-"""V7640 시험: 일봉 종가매수 3일 한정(11/30 소급·12/1·12/2), 분봉 1차로 등록. 주문·네트워크 없음."""
+"""V7640 시험: 일봉 종가매수(11/30 소급·12/1부터 매 평일 — V7640d), 분봉 1차로 등록. 주문·네트워크 없음."""
 from __future__ import annotations
 import json, sys, tempfile, types, unittest
 from datetime import datetime
@@ -34,7 +34,10 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(C.mode(k(2026, 12, 1, 9, 0)), "")
         self.assertEqual(C.mode(k(2026, 12, 1, 15, 5)), "scan")
         self.assertEqual(C.mode(k(2026, 12, 2, 15, 16)), "buy")
-        self.assertEqual(C.mode(k(2026, 12, 3, 15, 16)), "")          # 3일 지나면 꺼짐
+        self.assertEqual(C.mode(k(2026, 12, 3, 15, 16)), "buy")       # V7640d: 12/2 뒤에도 계속
+        self.assertEqual(C.mode(k(2026, 12, 5, 15, 16)), "")          # 토요일 쉼
+        self.assertEqual(C.mode(k(2026, 12, 7, 15, 5)), "scan")       # 다음 월요일
+        self.assertEqual(C.mode(k(2026, 12, 3, 9, 30)), "")           # 장중엔 안 함
         self.assertEqual(C.target_day(k(2026, 12, 1, 8, 30)), "20261130")
         self.assertEqual(C.target_day(k(2026, 12, 2, 15, 16)), "20261202")
 
@@ -124,9 +127,31 @@ class EngineTests(unittest.TestCase):
         self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
         self.assertNotIn("000777", self.item.broker.positions)
 
-    def test_nothing_after_dec2(self):
-        self.item._v7640_step(datetime(2026, 12, 3, 15, 16, tzinfo=KST))
+    def test_nothing_on_weekend(self):
+        self.item._v7640_step(datetime(2026, 12, 5, 15, 16, tzinfo=KST))
         self.assertEqual(self.item._v7640_load()["days"], {})
+
+    def test_v7640d_adds_on_close_buy_outside_budget(self):
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        info = self.item._v7613_info("000777")
+        today = datetime.now(KST).isoformat()
+        info["fills"].append({"tranche": 2, "time": today, "price": 1.0, "quantity": 1, "notional": 2_000_000.0,
+                              "reason": "V7613_2차분할|x"})
+        with mock.patch.object(engine, "V7630_CARRY_OUTSIDE_BUDGET", True):
+            self.assertEqual(self.item._v7613_committed(), 0.0)      # 종가매수 종목의 오늘 2차도 한도 밖
+
+    def test_v7640d_monitor_delay_raised_and_v7628_off(self):
+        self.item.logger = base.SilentLogger()
+        self.item.max_monitor_delay_sec = 45.0
+        self.item._v7640d_install()
+        self.assertEqual(self.item.max_monitor_delay_sec, 150.0)
+        called = []
+        with mock.patch.object(engine, "_V7640D_BASE_V7628_STEP", lambda s, n: called.append(n)):
+            self.item._v7628_step(datetime(2026, 12, 3, 15, 5, tzinfo=KST))
+            self.assertEqual(called, [])                                 # 옛 종가배팅은 꺼짐
+            self.item._v7640d_keep_v7628 = True
+            self.item._v7628_step(datetime(2026, 12, 3, 15, 5, tzinfo=KST))
+            self.assertEqual(len(called), 1)
 
 
 if __name__ == "__main__":

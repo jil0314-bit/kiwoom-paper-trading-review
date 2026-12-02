@@ -1,4 +1,4 @@
-"""V7640 일봉 종가매수 3일 한정 — 2026-11-30 밤 형 지시. 순수 계산(주문·파일·네트워크 없음).
+"""V7640 일봉 종가매수 — 2026-11-30 밤 형 지시(처음엔 3일 한정) → V7640d(12/2): 형이 그만하라고 할 때까지 매 거래일. 순수 계산(주문·파일·네트워크 없음).
 
 형 지시: "우리 분봉 로직을 일봉 기준으로 해서 종가매수할 종목을 종목 수 제한 없이 사서 내일로 이월하고,
           종가로 5일선 지지 종목도 사서 내일 우리 분봉 로직으로 매매해줘. 내일과 모레 이틀만."
@@ -6,7 +6,7 @@
   · 12/1 · 12/2 종가 — 15:00부터 일봉 검사, 15:15~15:19 매수(실제 매도1호가)
   · 종목당 1차 금액 100만원, 종목 수 제한 없음, 운용한도 무시(예수금 안에서). 급등 제외(5일 +50%·3일 +30%)는 유지
   · 산 종목은 분봉 분할매수 1차로 등록 → 다음 날부터 기존 분봉 로직(1차 +2% / 2·3차 패턴 재출현 / 평단 +0.5%)으로 매매
-  · 12/2가 지나면 저절로 꺼진다
+  · V7640d(12/2 형): 12/2 이후에도 계속(매 평일). 종가매수 종목은 1차·2차·3차 모두 하루 운용한도(5,000만) 밖
 
 일봉 신호(둘 중 하나)
   ① 우리 분봉 로직의 일봉판 = V7628 신호(장대양봉+거래폭발 → 조정 → 거래바닥 → 바닥 신호 → 종가 5일선 위)
@@ -21,7 +21,7 @@ KST = timezone(timedelta(hours=9))
 ENABLED = True
 PATTERN_LABEL = "V7640 일봉 종가매수"
 NOTIONAL = 1_000_000.0
-LIVE_DAYS = (date(2026, 12, 1), date(2026, 12, 2))
+START_DAY = date(2026, 12, 1)   # V7640d (12/2 형 "따로 그만하라는 말이 없을 때까지 유지"): 이날부터 매 거래일(월~금)
 CATCHUP_DAY = date(2026, 11, 30)
 CATCHUP_FROM = datetime(2026, 11, 30, 15, 30, tzinfo=KST)
 CATCHUP_UNTIL = datetime(2026, 12, 1, 9, 0, tzinfo=KST)
@@ -37,12 +37,17 @@ def mode(now: datetime) -> str:
         return ""
     if CATCHUP_FROM <= now < CATCHUP_UNTIL:
         return "catchup"
-    if now.date() in LIVE_DAYS:
+    if live_day(now.date()):
         if BUY_FROM <= now.time() < BUY_UNTIL:
             return "buy"
         if SCAN_FROM <= now.time() < BUY_FROM:
             return "scan"
     return ""
+
+
+def live_day(day: date) -> bool:
+    """V7640d: 12/1부터 매 평일 종가매수(휴장일은 그날 일봉이 없어 신호가 안 나온다). 끄려면 ENABLED = False."""
+    return day >= START_DAY and day.weekday() < 5
 
 
 def target_day(now: datetime) -> str:
