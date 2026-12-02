@@ -63,7 +63,8 @@ class EngineTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         folder = self.folder = Path(self.tmp.name)
         self.patches = [mock.patch.object(engine, name, folder / f"{name}.json") for name in
-                        ("V7613_STATE_FILE", "V7613_VIEW_FILE", "V7620_OVERRIDE_FILE", "V7638_FILE", "V7640_FILE")]
+                        ("V7613_STATE_FILE", "V7613_VIEW_FILE", "V7620_OVERRIDE_FILE", "V7638_FILE", "V7640_FILE",
+                         "V7644_AUDIT_DIR")]
         for p in self.patches:
             p.start()
         item = self.item = base.probe(folder)
@@ -154,6 +155,15 @@ class EngineTests(unittest.TestCase):
         with mock.patch.object(engine, "_V7638_BASE_MONITOR", lambda s: calls.append(1) or True):
             self.item._monitor_one_position()
         self.assertEqual(len(calls), 2)                              # 한 바퀴에 보유 2종목
+
+    def test_v7644_audit_saves_daily_rows_of_bought(self):
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        self.item._v7644_next = 0.0
+        self.item._v7644_audit_step()
+        saved = json.loads((self.folder / "V7644_AUDIT_DIR.json" / "20261130.json").read_text(encoding="utf-8"))
+        stock = saved["stocks"]["000777"]
+        self.assertEqual(stock["rows"][-1]["d"], "20261130")          # 그날까지만(다음 날 줄 없음)
+        self.assertIn("5일선", stock["reason"])
 
     def test_nothing_on_weekend(self):
         self.item._v7640_step(datetime(2026, 12, 5, 15, 16, tzinfo=KST))
