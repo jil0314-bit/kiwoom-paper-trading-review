@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -159,6 +159,9 @@ V7630_CARRY_OUTSIDE_BUDGET = True
 # V7641 (2026-12-02 형 지시): "모의투자니 로직 검증 자료가 우선 — 하루 운용한도를 풀어 보유 자산(예수금)을 다 쓸 때까지 더 자주 더 많이".
 # True면 5,000만 한도 대신 예수금이 한도(신규 1차·2·3차 모두). 실전 전에는 False로 되돌려 5,000만 한도를 쓴다.
 V7641_BUDGET_TO_CASH = True
+# V7642 (2026-12-02 형 지시): "종목 수 제한을 두지 말고 금액 되는 대로 총량제한으로".
+# True면 동시보유 20종목 상한과 보유감시 지연 신규진입 차단을 모두 끈다 → 예수금(총량)만 남는다. 실전 전에는 False.
+V7642_NO_POSITION_CAP = True
 # V7621 (2026-11-11 형 지시): 최근 3거래일 +50% 이상 급등 종목은 자동 신규매수 제외(수동 매수는 그대로).
 # 예) NHN 11/05 51,100 → 11/10 77,400 (+51.5%). 하루 10~20%씩 흔들려 1:3:9 물타기와 맞지 않는다.
 V7621_HOT_DAYS = 3
@@ -10389,7 +10392,11 @@ def _v7640c_install_cap(self) -> None:
 
     def approve(signal: Any, quote: Any, equity: float, cash: float, positions: Any) -> Any:
         try:
-            counted = {k: v for k, v in dict(positions or {}).items() if not self._v7640_is_close_buy(k)}
+            if V7642_NO_POSITION_CAP:   # V7642: 종목 수 상한 없음 — '이미 보유' 확인용으로 그 종목만 넘긴다
+                sym = str(getattr(signal, "symbol", ""))
+                counted = {k: v for k, v in dict(positions or {}).items() if str(k) == sym}
+            else:
+                counted = {k: v for k, v in dict(positions or {}).items() if not self._v7640_is_close_buy(k)}
         except Exception:
             counted = positions
         decision = original(signal, quote, equity, cash, counted)
@@ -10416,8 +10423,13 @@ def _v7640d_install(self) -> None:
     if getattr(self, "_v7640d_installed", False):
         return
     before = float(getattr(self, "max_monitor_delay_sec", 0.0) or 0.0)
-    self.max_monitor_delay_sec = max(before, V7640D_MAX_MONITOR_DELAY_SEC)
     self._v7640d_installed = True
+    if V7642_NO_POSITION_CAP:
+        # V7642: 종목 수 상한 없음 → 보유감시 지연으로 신규를 막지 않는다(보유가 많으면 2·3차 신호 확인이 늦어질 수 있음)
+        self.max_monitor_delay_sec = 1e9
+        self.logger.warning("V7642 보유 종목 수 상한 없음 · 보유감시 지연 신규진입 차단 끔(%.0f초 → 없음) · 예수금 총량만 한도", before)
+        return
+    self.max_monitor_delay_sec = max(before, V7640D_MAX_MONITOR_DELAY_SEC)
     self.logger.warning("V7640d 보유감시 지연 신규진입 차단 %.0f초 → %.0f초 · 종가매수 종목 운용한도 밖 · 종가매수 매 거래일 유지",
                         before, self.max_monitor_delay_sec)
 

@@ -118,9 +118,15 @@ class EngineTests(unittest.TestCase):
         self.item.risk = SimpleNamespace(approve_entry=original)
         self.item.logger = base.SilentLogger()
         self.item._v7640c_install_cap()
-        self.item.risk.approve_entry(SimpleNamespace(symbol="123456"), None, 0, 0, self.item.broker.positions)
+        with mock.patch.object(engine, "V7642_NO_POSITION_CAP", False):
+            self.item.risk.approve_entry(SimpleNamespace(symbol="123456"), None, 0, 0, self.item.broker.positions)
         self.assertEqual(len(self.item.broker.positions), 1)
         self.assertEqual(seen["n"], 0)                      # 종가매수 종목은 상한 계산에서 빠짐
+        many = {f"{i:06d}": object() for i in range(50)}
+        self.item.risk.approve_entry(SimpleNamespace(symbol="999999"), None, 0, 0, many)
+        self.assertEqual(seen["n"], 0)                      # V7642: 50종목 보유여도 상한 없음
+        self.item.risk.approve_entry(SimpleNamespace(symbol="000007"), None, 0, 0, many)
+        self.assertEqual(seen["n"], 1)                      # 이미 보유 확인용으로 그 종목만 넘김
 
     def test_hold_all_blocks(self):
         self.item._v7638_apply({"kind": "V7638_HOLD_ALL", "command_id": "h"})
@@ -143,8 +149,12 @@ class EngineTests(unittest.TestCase):
     def test_v7640d_monitor_delay_raised_and_v7628_off(self):
         self.item.logger = base.SilentLogger()
         self.item.max_monitor_delay_sec = 45.0
-        self.item._v7640d_install()
+        with mock.patch.object(engine, "V7642_NO_POSITION_CAP", False):
+            self.item._v7640d_install()
         self.assertEqual(self.item.max_monitor_delay_sec, 150.0)
+        self.item._v7640d_installed = False
+        self.item._v7640d_install()                                      # V7642: 상한 없음 → 지연 차단도 끔
+        self.assertGreater(self.item.max_monitor_delay_sec, 1e8)
         called = []
         with mock.patch.object(engine, "_V7640D_BASE_V7628_STEP", lambda s, n: called.append(n)):
             self.item._v7628_step(datetime(2026, 12, 3, 15, 5, tzinfo=KST))
