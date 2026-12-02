@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -10477,6 +10477,12 @@ def _v7638_monitor(self) -> bool:
             step(datetime.now(KST))
         except Exception as exc:
             self._show_throttled_error("v7640-step", f"V7640 종가매수 단계 보류 | {type(exc).__name__}: {exc}", 120.0)
+    audit = getattr(self, "_v7644_audit_step", None)
+    if audit is not None:
+        try:
+            audit()
+        except Exception as exc:
+            self._show_throttled_error("v7644", f"V7644 종가매수 검증자료 저장 보류 | {type(exc).__name__}", 300.0)
     result = _V7638_BASE_MONITOR(self)
     for _ in range(max(0, int(V7643_POSITIONS_PER_LOOP) - 1)):    # V7643: 한 바퀴에 보유 종목 2개(라운드로빈 다음 종목)
         if len(getattr(self.broker, "positions", {}) or {}) < 2:
@@ -10904,11 +10910,63 @@ def _v7640_decorate(self, rows: list[dict[str, Any]], now: datetime) -> None:
         self._v7640_step(now)
     except Exception as exc:
         self._show_throttled_error("v7640-step", f"V7640 종가매수 단계 보류 | {type(exc).__name__}: {exc}", 120.0)
+    try:
+        self._v7644_audit_step()
+    except Exception as exc:
+        self._show_throttled_error("v7644", f"V7644 종가매수 검증자료 저장 보류 | {type(exc).__name__}", 300.0)
     return _V7640_BASE_DECORATE(self, rows, now)
 
 
+# V7644 (12/2 형 "방금 산 종목 다시 검증"): 종가매수로 산 종목마다 그날까지의 일봉(최근 60봉)과 매수 이유를 저장한다.
+# 종목별로 로직이 맞았는지(전고점 저항·윗꼬리·거래량) 사람이 다시 볼 수 있게. 2초에 한 종목만 조회(키움 호출 부담 작게).
+V7644_AUDIT_DIR = BASE_DIR.parent / "runtime_v7592" / "v7640_audit"
+
+
+def _v7644_audit_step(self) -> None:
+    mono = time.monotonic()
+    if mono < float(getattr(self, "_v7644_next", 0.0)):
+        return
+    self._v7644_next = mono + 2.0
+    data = self._v7640_load()
+    cache = getattr(self, "_v7644_cache", None)
+    if cache is None:
+        cache = self._v7644_cache = {}
+    for day in sorted(data.get("days", {})):
+        state = data["days"][day]
+        bought = [str(x) for x in state.get("bought", [])]
+        if state.get("phase") != "done" or not bought:
+            continue
+        path = V7644_AUDIT_DIR / f"{day}.json"
+        audit = cache.get(day)
+        if audit is None:
+            try:
+                audit = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                audit = {"day": day, "stocks": {}}
+            cache[day] = audit
+        todo = [code for code in bought if code not in audit["stocks"]]
+        if not todo:
+            continue
+        code = todo[0]
+        info = next((x for x in state.get("signals", []) if str(x.get("symbol")) == code), {})
+        try:
+            rows = [r for r in self._v7628_daily_rows(code) if str(r["d"]) <= day][-60:]
+        except Exception as exc:
+            rows, info = [], {**info, "error": type(exc).__name__}
+        audit["stocks"][code] = {"name": info.get("name") or str(getattr(self, "names", {}).get(code) or code),
+                                 "reason": info.get("reason", ""), "error": info.get("error", ""), "rows": rows}
+        V7644_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(audit, ensure_ascii=False), encoding="utf-8")
+        temp.replace(path)
+        if len(todo) == 1:
+            self.logger.warning("V7644 종가매수 검증자료 저장 끝(%s) | %d종목 일봉", day, len(audit["stocks"]))
+        return
+
+
 for _name, _func in {"_v7640_load": _v7640_load, "_v7640_persist": _v7640_persist, "_v7640_universe": _v7640_universe,
-                     "_v7640_buy": _v7640_buy, "_v7640_step": _v7640_step, "_v7613_decorate_rows": _v7640_decorate}.items():
+                     "_v7640_buy": _v7640_buy, "_v7640_step": _v7640_step, "_v7613_decorate_rows": _v7640_decorate,
+                     "_v7644_audit_step": _v7644_audit_step}.items():
     setattr(V7600ThreeStageEngine, _name, _func)
 del _name, _func
 
