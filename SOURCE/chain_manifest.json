@@ -1,6 +1,6 @@
 {
   "version": "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER",
-  "built_at": "2026-12-02 V7642",
+  "built_at": "2026-12-02 V7643",
   "files": {
     "00_READ_FIRST_V76.md": "a4b0e16dc878862e9d4ed8dae21e7d7026b40801c74403e24a08f3dc04951e91",
     "3_START_V76_GUI.vbs": "bc6fa6922834d8978dd764c25b2620bec5628aad3a7d66cd92174608597eb258",
@@ -80,7 +80,7 @@
     "SOURCE/core/bot_v75_94_multi_admission_paper.py": "f05494490f81701f917ecfaa71e0945ff5b0cd17db685980657bbe3b16fdc982",
     "SOURCE/core/bot_v75_95_complete_locked_paper.py": "b93a206659308070b28b2dc4b539cd7b199054efcbef52731b924f8f43b4fca9",
     "SOURCE/core/bot_v75_9_1_daily_cumulative_volume_log_fix_paper.py": "6a11a73531314539a984343c980b320497a4a554d8b448bfa307eb2449378f0b",
-    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "d9a6111839009b9cbfc0bf112acbb6fd5e1dee407ff559116e21db5071e91df9",
+    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "69d9fc5e305484dfb9e85ea185ffdc46ff0e97c4b8e57c050f7311d5fb067159",
     "SOURCE/core/v7609_prebuy_rules.py": "2e16bdb87558bc4f52ad19d54c8b26851a09285c501615b2f9bfd1488020b8a4",
     "SOURCE/core/entry_quality_report_v3.py": "24ff4b247051bcc1a31377cf16c493ba8971f5c99cbe6a5580485bb9554ea905",
     "SOURCE/core/entry_quality_tracker.py": "faf7b211feee7060dfcfd4acb78efdb10d46abf9605b78c6b58a7bf7cea8ec8f",
@@ -160,9 +160,9 @@
     "tests/test_v7638_direct.py": "be9d327906dabb9ea3ff51b29a4a9cbebdcdb48dab82058419852756c8855a6d",
     "SOURCE/core/v7639_daily_watch_rules.py": "ebc2945ed102ab29a1c1755a7b1e497ed602cf5fac8e8d40dd40e4b5af84e94a",
     "tests/test_v7639_daily_watch.py": "ffd9828ed685d0de47ebe0589df0c1d5634d1a923994c7f94fdc2da1cf409d77",
-    "SOURCE/core/v7640_close_buy_rules.py": "45ddcb1b9d4fbe1f570bec757bd09b78e5a8056dbc2d14f10b21cbf9b60fb9aa",
-    "tests/test_v7640_close_buy.py": "b3df6ad063a8fb2dcabba586bb0d19088fc0e086c33b040f3518a4048439ee2a",
+    "SOURCE/core/v7640_close_buy_rules.py": "2847d6b090bd02b2275275ecc8e42b59eda7ed09218991253dc3cdc236815beb",
+    "tests/test_v7640_close_buy.py": "431cbac97e48be75c03b07bc9308a18b2a727a9807723e9226c6eede93759a30",
     "tests/test_v7641_budget_cash.py": "cbe7a14bcc618619b0ad64f0e7d94c9957ab06d573c7275f47651d0ecca23def"
   },
-  "change_id": "V7642-NO-POSITION-CAP-CASH-ONLY-20261202"
+  "change_id": "V7643-TWO-PER-LOOP-DEC2-CATCHUP-UI-20261202"
 }
