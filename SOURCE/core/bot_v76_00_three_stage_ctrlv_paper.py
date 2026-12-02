@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -156,6 +156,9 @@ V7632_PAPER_AUTO_STOP = False
 # V7630b (형 지시): 이월한 보유는 운용한도에서 뺀다 → 매일 새로 5,000만까지 매입(모의투자 전용 스위치.
 # 실전에서는 False로 두면 예전처럼 보유 전체가 한도에 들어간다).
 V7630_CARRY_OUTSIDE_BUDGET = True
+# V7641 (2026-12-02 형 지시): "모의투자니 로직 검증 자료가 우선 — 하루 운용한도를 풀어 보유 자산(예수금)을 다 쓸 때까지 더 자주 더 많이".
+# True면 5,000만 한도 대신 예수금이 한도(신규 1차·2·3차 모두). 실전 전에는 False로 되돌려 5,000만 한도를 쓴다.
+V7641_BUDGET_TO_CASH = True
 # V7621 (2026-11-11 형 지시): 최근 3거래일 +50% 이상 급등 종목은 자동 신규매수 제외(수동 매수는 그대로).
 # 예) NHN 11/05 51,100 → 11/10 77,400 (+51.5%). 하루 10~20%씩 흔들려 1:3:9 물타기와 맞지 않는다.
 V7621_HOT_DAYS = 3
@@ -412,7 +415,7 @@ def _v7613_open_split_window(root: Any) -> None:
         total_pnl = sum(float(x.get("pnl", 0) or 0) for x in closed)
         header.set(
             f"갱신 {view.get('updated', '-')} · 보유 {len(holdings)}종목 · 예수금 {won(view.get('cash'))}원 · "
-            f"실제 매입 {won(view.get('committed'))}원 / 한도 5,000만 · 오늘 분할매매 {len(closed)}건 실현손익 {total_pnl:+,.0f}원"
+            f"오늘 매입 {won(view.get('committed'))}원 / {'한도 없음(예수금까지)' if V7641_BUDGET_TO_CASH else '한도 5,000만'} · 오늘 분할매매 {len(closed)}건 실현손익 {total_pnl:+,.0f}원"
         )
         for tranche, tree in trees.items():
             tree.delete(*tree.get_children())
@@ -2592,23 +2595,23 @@ def _v7636_swap_header_sizes(root: Any) -> None:
                 if not any(isinstance(c, tk.Label) and c.winfo_manager() == "pack" for c in card.winfo_children()
                            if c is not band):
                     continue     # 단계 안내판(오른쪽 '단계별 의미')의 줄은 건드리지 않는다
-                band.configure(pady=3)
+                band.configure(pady=5)                    # V7641: 단계 탭 아래로 15% 더 크게(3→5)
                 band.pack_configure(side="left", fill="y")
                 widget.configure(font=(V7614_TABLE_FONT[0], 10, "bold"), padx=4)
                 widget.pack_configure(fill="both", expand=True)
                 for child in card.winfo_children():
                     if child is band or not isinstance(child, tk.Label) or child.winfo_manager() != "pack":
                         continue
-                    child.configure(font=(V7614_TABLE_FONT[0], 12, "bold"), pady=1)
+                    child.configure(font=(V7614_TABLE_FONT[0], 12, "bold"), pady=3)    # V7641: 1→3
                     child.pack_configure(side="left", fill="both", expand=True, padx=(4, 6))
             elif isinstance(widget, ttk.Label) and str(widget.cget("text") or "") in summary_names:
                 box = widget.master
-                box.configure(padding=(10, 3))
-                widget.configure(font=(V7614_TABLE_FONT[0], 10, "bold"))
+                box.configure(padding=(10, 1))                 # V7641: 합계칸이 너무 커서 줄임(여백 3→1 · 이름 10→9 · 금액 16→14)
+                widget.configure(font=(V7614_TABLE_FONT[0], 9, "bold"))
                 widget.pack_configure(side="top")
                 for child in box.winfo_children():
                     if isinstance(child, ttk.Label) and child is not widget and child.winfo_manager() == "pack":
-                        child.configure(font=(V7614_TABLE_FONT[0], 16, "bold"))
+                        child.configure(font=(V7614_TABLE_FONT[0], 14, "bold"))
                         child.pack_configure(side="top")
         except Exception:
             continue
@@ -2678,6 +2681,8 @@ def _v7620_install_command_panel(root: Any, gui: Any) -> None:
     def var_text(widget: Any) -> str:
         name = str(widget.cget("textvariable") or "")
         return str(root.globalgetvar(name)) if name else str(widget.cget("text"))
+
+    root._v7641_selected_var = str(selected_label.cget("textvariable") or "")   # V7641: 다른 창(일봉 관찰)에서도 선택종목 지정
 
     # ---- 원래 4칸 숨기기
     for frame in (collab, preview, active_tab, history_tab):
@@ -8383,6 +8388,12 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                 continue
         return spent
 
+    def _v7641_limit(self, committed: float) -> float:
+        """V7641: 하루 운용한도. 모의 검증 중에는 예수금이 곧 한도(오늘 매입 + 남은 예수금)."""
+        if V7641_BUDGET_TO_CASH:
+            return float(committed) + max(0.0, float(getattr(getattr(self, "broker", None), "cash", 0.0) or 0.0))
+        return float(_SPLIT13.BUDGET_LIMIT)
+
     def _v7613_cash_allows_new(self, symbol: str) -> bool:
         broker = getattr(self, "broker", None)
         if broker is None or not isinstance(getattr(broker, "cash", None), (int, float)):
@@ -8393,11 +8404,12 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         cash = float(broker.cash)
         committed = self._v7613_committed()
         wanted = _SPLIT13.FIRST_NOTIONAL + _SPLIT13.NEW_ENTRY_BUFFER
-        if committed + wanted > _SPLIT13.BUDGET_LIMIT + 1.0:
+        limit = self._v7641_limit(committed)
+        if committed + wanted > limit + 1.0:
             self._show_throttled_error(
                 "v7613-budget",
                 f"V7613 운용한도 신규 1차 보류 {self._label(symbol)} | 실제 매입 {committed:,.0f} + 1차 "
-                f"{_SPLIT13.FIRST_NOTIONAL:,.0f} + 여유 {_SPLIT13.NEW_ENTRY_BUFFER:,.0f} > 한도 {_SPLIT13.BUDGET_LIMIT:,.0f}",
+                f"{_SPLIT13.FIRST_NOTIONAL:,.0f} + 여유 {_SPLIT13.NEW_ENTRY_BUFFER:,.0f} > 한도 {limit:,.0f}",
                 60.0,
             )
             return False
@@ -8507,12 +8519,12 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         self._v7613_save()
         amount = _SPLIT13.notional_for(tranche + 1)
         committed = self._v7613_committed()
-        if committed + amount > _SPLIT13.BUDGET_LIMIT + 1.0:
+        if committed + amount > self._v7641_limit(committed) + 1.0:
             # V7624: 한도가 모자라면 이 신호는 건너뛰고 그대로 보유(다음 재출현 때 다시 판단)
             split["watch"] = f"{tranche + 1}차 신호 건너뜀(운용한도) · 다음 재출현 대기"
             self.logger.warning("V7613 운용한도 %d차매수 건너뜀 %s | 실제 매입 %s + %s > 한도 %s",
                                 tranche + 1, self._label(symbol), f"{committed:,.0f}", f"{amount:,.0f}",
-                                f"{_SPLIT13.BUDGET_LIMIT:,.0f}")
+                                f"{self._v7641_limit(committed):,.0f}")
             return False
         return self._v7613_execute_add(symbol, split, tranche + 1, result)
 
@@ -8852,7 +8864,8 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             "cash": float(getattr(self.broker, "cash", 0.0) or 0.0), "reserved": self._v7613_reserved(), "committed": self._v7613_committed(),
             "plan_text": (f"1차 {_SPLIT13.NOTIONALS[0] / 1e4:,.0f}만 → 2차 {_SPLIT13.NOTIONALS[1] / 1e4:,.0f}만 → "
                           f"3차 {_SPLIT13.NOTIONALS[2] / 1e4:,.0f}만 · 추가매수는 직전가 -{_SPLIT13.ADD_MIN_GAP:.0%} 아래 · "
-                          "하루 운용한도 5,000만(오늘 매입 기준·이월분 제외) | 1차 목표 +2% · 추가 뒤 평단+0.5% · "
+                          + ("하루 운용한도 없음(예수금 다 쓸 때까지·모의 검증) | " if V7641_BUDGET_TO_CASH else
+                             "하루 운용한도 5,000만(오늘 매입 기준·이월분 제외) | ") + "1차 목표 +2% · 추가 뒤 평단+0.5% · "
                           "자동손절 없음 · 장마감 정리 없음(다음날로 이월)"),
             "holdings": holdings, "closed": list(getattr(self, "_v7613_closed", [])),
         }
@@ -10599,6 +10612,19 @@ def _v7639_open_window(root: Any) -> None:
     tree.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
     tree.pack(side="left", fill="both", expand=True)
+
+    def v7641_select(_event: Any = None) -> None:
+        """V7641: 일봉 관찰 창에서 종목을 누르면 아래 형 지시칸의 '선택종목'이 그 종목이 된다('이 종목 100만원어치 사' 가능)."""
+        try:
+            code = str(tree.focus() or "")
+            name = str((tree.item(code, "values") or ("", ""))[1])
+            var = getattr(root, "_v7641_selected_var", "")
+            if var and len(code) == 6:
+                root.setvar(var, f"선택종목: {name} {code}")
+        except Exception:
+            pass
+
+    tree.bind("<<TreeviewSelect>>", v7641_select, add="+")
     tree.tag_configure("up", foreground="#ff4b4b")
     tree.tag_configure("down", foreground="#4ba3ff")
     tree.tag_configure("ㄴ", background="#12324f")
