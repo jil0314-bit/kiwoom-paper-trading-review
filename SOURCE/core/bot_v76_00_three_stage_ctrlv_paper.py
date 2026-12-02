@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -8368,6 +8368,8 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                     # V7630b: 오늘 체결한 금액만 센다(전일 이전 매입분은 이월 → 한도 밖).
                     info = self._v7613_info(str(symbol)) or {}
                     fills = [f for f in info.get("fills", []) if isinstance(f, dict)]
+                    if fills and str(fills[0].get("reason", "")).startswith("V7640"):
+                        continue        # V7640d: 종가매수로 들어온 종목은 2·3차 물타기까지 통째로 한도 밖(12/2 분봉 신규 1차를 막았음)
                     if fills:
                         # V7640: 일봉 종가매수 1차(전날 종가 성격·형 지시 '한도 무시')는 한도에 넣지 않는다
                         spent += sum(float(f.get("notional", 0) or 0) for f in fills if str(f.get("time", ""))[:10] == today
@@ -10391,12 +10393,46 @@ def _v7640c_install_cap(self) -> None:
 V7600ThreeStageEngine._v7640_is_close_buy = _v7640_is_close_buy
 V7600ThreeStageEngine._v7640c_install_cap = _v7640c_install_cap
 
+V7640D_MAX_MONITOR_DELAY_SEC = 150.0
+
+
+def _v7640d_install(self) -> None:
+    """V7640d (12/2): 보유감시 지연 신규진입 차단을 45초 → 150초로.
+    보유 종목 수 × 루프 시간(약 3초)이 45초를 넘으면 신규 1차를 막던 옛 V74 안전장치가 사실상 '보유 14종목 상한'이 돼
+    12/2 10:15~12:00 분봉 매수신호 9건이 전부 막혔음. 지금 매도는 분봉 고가로 확인하는 예약 목표가라 감시가 늦어도 놓치지 않는다."""
+    if getattr(self, "_v7640d_installed", False):
+        return
+    before = float(getattr(self, "max_monitor_delay_sec", 0.0) or 0.0)
+    self.max_monitor_delay_sec = max(before, V7640D_MAX_MONITOR_DELAY_SEC)
+    self._v7640d_installed = True
+    self.logger.warning("V7640d 보유감시 지연 신규진입 차단 %.0f초 → %.0f초 · 종가매수 종목 운용한도 밖 · 종가매수 매 거래일 유지",
+                        before, self.max_monitor_delay_sec)
+
+
+_V7640D_BASE_V7628_STEP = V7600ThreeStageEngine._v7628_step
+
+
+def _v7640d_v7628_step(self, now: datetime) -> None:
+    """V7640d: 옛 V7628 종가배팅(50만·하루 10종목)은 끈다 — 같은 신호가 V7640 ①'분봉로직 일봉판'에 들어 있고
+    V7640이 더 넓은 후보에서 100만으로 산다. 종가매수 경로를 하나로(형 12/2 '또 다른 로직으로 종가매수하니?')."""
+    if not getattr(self, "_v7640d_keep_v7628", False):
+        return None
+    return _V7640D_BASE_V7628_STEP(self, now)
+
+
+V7600ThreeStageEngine._v7640d_install = _v7640d_install
+V7600ThreeStageEngine._v7628_step = _v7640d_v7628_step
+
 
 def _v7638_monitor(self) -> bool:
     try:
         self._v7640c_install_cap()
     except Exception as exc:
         self._show_throttled_error("v7640c", f"V7640c 상한 설치 보류 | {type(exc).__name__}", 600.0)
+    try:
+        self._v7640d_install()
+    except Exception as exc:
+        self._show_throttled_error("v7640d", f"V7640d 설치 보류 | {type(exc).__name__}", 600.0)
     try:
         self._v7638_tick()
     except Exception as exc:
@@ -10623,7 +10659,7 @@ def _v7639_open_window(root: Any) -> None:
 
 
 # ---------------------------------------------------------------------------
-# V7640 (2026-11-30 밤 형 지시): 일봉 종가매수 3일 한정(11/30 소급 · 12/1 · 12/2), 종목 수 제한 없음,
+# V7640 (2026-11-30 밤 형 지시): 일봉 종가매수 — 처음 3일 한정 → V7640d(12/2)부터 형이 그만할 때까지 매 거래일, 종목 수 제한 없음,
 # 1차 100만으로 사서 분봉 분할매수 1차로 등록 → 다음 날부터 기존 분봉 로직으로 매매. 규칙: v7640_close_buy_rules.py
 V7640_FILE = BASE_DIR.parent / "runtime_v7592" / "v7640_close_buy.json"
 

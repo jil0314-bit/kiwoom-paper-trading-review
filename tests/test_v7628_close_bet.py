@@ -105,6 +105,7 @@ class EngineTests(unittest.TestCase):
 
     def item(self, names=("가", "나", "다"), price=10300.0):
         item = base.probe(self.folder)
+        item._v7640d_keep_v7628 = True        # V7640d가 운영에선 끄지만, 옛 규칙 자체 시험은 유지
         item.broker = Broker()
         item.settings = item.broker.settings
         item._v7609_cost_rates = lambda: (0.00015, 0.0018)
