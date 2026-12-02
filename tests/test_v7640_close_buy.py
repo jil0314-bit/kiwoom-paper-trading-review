@@ -106,6 +106,19 @@ class EngineTests(unittest.TestCase):
         with mock.patch.object(engine, "V7630_CARRY_OUTSIDE_BUDGET", True):
             self.assertEqual(self.item._v7613_committed(), 0.0)
 
+    def test_close_buy_not_counted_in_concurrent_cap(self):
+        self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
+        seen = {}
+        def original(signal, quote, equity, cash, positions):
+            seen["n"] = len(positions)
+            return SimpleNamespace(approved=True, reason="ok", quantity=1)
+        self.item.risk = SimpleNamespace(approve_entry=original)
+        self.item.logger = base.SilentLogger()
+        self.item._v7640c_install_cap()
+        self.item.risk.approve_entry(SimpleNamespace(symbol="123456"), None, 0, 0, self.item.broker.positions)
+        self.assertEqual(len(self.item.broker.positions), 1)
+        self.assertEqual(seen["n"], 0)                      # 종가매수 종목은 상한 계산에서 빠짐
+
     def test_hold_all_blocks(self):
         self.item._v7638_apply({"kind": "V7638_HOLD_ALL", "command_id": "h"})
         self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))

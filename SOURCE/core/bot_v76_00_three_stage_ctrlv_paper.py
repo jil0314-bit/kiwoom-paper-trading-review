@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-01 V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -10352,7 +10352,51 @@ def _v7638_tick(self) -> None:
 _V7638_BASE_MONITOR = V7600ThreeStageEngine._monitor_one_position
 
 
+def _v7640_is_close_buy(self, symbol: str) -> bool:
+    """V7640 일봉 종가매수로 들어온 보유 종목인가(분할 1차 체결 사유로 판정)."""
+    try:
+        info = self._v7613_info(str(symbol)) or {}
+        fills = [f for f in info.get("fills", []) if isinstance(f, dict)]
+        return bool(fills) and str(fills[0].get("reason", "")).startswith("V7640")
+    except Exception:
+        return False
+
+
+def _v7640c_install_cap(self) -> None:
+    """V7640c (12/2): 동시보유 20종목 상한에 종가매수 종목은 세지 않는다.
+    12/1~12/2 종가매수 종목이 20칸을 다 채워 분봉 신규 1차가 이틀 동안 0건이었음(진입거절은 디버그일 때만 기록돼 안 보였음)."""
+    if getattr(self, "_v7640c_cap_installed", False):
+        return
+    risk = getattr(self, "risk", None)
+    original = getattr(risk, "approve_entry", None)
+    if original is None:
+        return
+
+    def approve(signal: Any, quote: Any, equity: float, cash: float, positions: Any) -> Any:
+        try:
+            counted = {k: v for k, v in dict(positions or {}).items() if not self._v7640_is_close_buy(k)}
+        except Exception:
+            counted = positions
+        decision = original(signal, quote, equity, cash, counted)
+        if not bool(getattr(decision, "approved", False)):
+            self._show_throttled_error(f"v7640c:{getattr(signal, 'symbol', '')}",
+                                       f"신규매수 거절 {self._label(str(getattr(signal, 'symbol', '')))} | {getattr(decision, 'reason', '')}", 120.0)
+        return decision
+
+    risk.approve_entry = approve
+    self._v7640c_cap_installed = True
+    self.logger.warning("V7640c 동시보유 상한에서 종가매수 종목 제외 · 신규매수 거절 사유를 화면에 표시")
+
+
+V7600ThreeStageEngine._v7640_is_close_buy = _v7640_is_close_buy
+V7600ThreeStageEngine._v7640c_install_cap = _v7640c_install_cap
+
+
 def _v7638_monitor(self) -> bool:
+    try:
+        self._v7640c_install_cap()
+    except Exception as exc:
+        self._show_throttled_error("v7640c", f"V7640c 상한 설치 보류 | {type(exc).__name__}", 600.0)
     try:
         self._v7638_tick()
     except Exception as exc:
