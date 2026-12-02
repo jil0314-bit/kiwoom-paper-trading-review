@@ -38,6 +38,10 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(C.mode(k(2026, 12, 5, 15, 16)), "")          # 토요일 쉼
         self.assertEqual(C.mode(k(2026, 12, 7, 15, 5)), "scan")       # 다음 월요일
         self.assertEqual(C.mode(k(2026, 12, 3, 9, 30)), "")           # 장중엔 안 함
+        self.assertEqual(C.mode(k(2026, 12, 3, 8, 20)), "catchup")    # V7643: 12/2 종가 소급
+        self.assertEqual(C.target_day(k(2026, 12, 3, 8, 20)), "20261202")
+        self.assertEqual(C.mode(k(2026, 12, 2, 20, 0)), "catchup")
+        self.assertEqual(C.mode(k(2026, 12, 4, 8, 20)), "")           # 다른 날 아침엔 소급 없음
         self.assertEqual(C.target_day(k(2026, 12, 1, 8, 30)), "20261130")
         self.assertEqual(C.target_day(k(2026, 12, 2, 15, 16)), "20261202")
 
@@ -132,6 +136,24 @@ class EngineTests(unittest.TestCase):
         self.item._v7638_apply({"kind": "V7638_HOLD_ALL", "command_id": "h"})
         self.run_until_done(datetime(2026, 12, 1, 8, 20, tzinfo=KST))
         self.assertNotIn("000777", self.item.broker.positions)
+
+    def test_v7643_catchup_dec2_close_and_two_per_loop(self):
+        self.daily["000777"] = rows_ending("20261202", "ㄴ") + [dict(d="20261203", o=1, h=1, l=1, c=1, v=1)]
+        self.run_until_done(datetime(2026, 12, 3, 8, 20, tzinfo=KST))
+        pos = self.item.broker.positions["000777"]
+        close = self.daily["000777"][-2]["c"]                       # 12/3 장전 줄은 빼고 12/2 종가
+        self.assertAlmostEqual(pos.entry_price, close, delta=close * 0.002)
+        self.assertIn("12/2 종가 소급체결", self.item._v7613_info("000777")["fills"][0]["reason"])
+        calls = []
+        self.item.broker.positions["000001"] = object()
+        self.item._v7640c_install_cap = lambda: None
+        self.item._v7640d_install = lambda: None
+        self.item._v7638_tick = lambda: None
+        self.item._v7639_step = lambda now: None
+        self.item._v7640_step = lambda now: None
+        with mock.patch.object(engine, "_V7638_BASE_MONITOR", lambda s: calls.append(1) or True):
+            self.item._monitor_one_position()
+        self.assertEqual(len(calls), 2)                              # 한 바퀴에 보유 2종목
 
     def test_nothing_on_weekend(self):
         self.item._v7640_step(datetime(2026, 12, 5, 15, 16, tzinfo=KST))

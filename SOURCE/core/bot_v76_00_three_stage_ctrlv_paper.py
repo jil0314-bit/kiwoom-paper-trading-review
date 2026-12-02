@@ -51,7 +51,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-02 V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -162,6 +162,8 @@ V7641_BUDGET_TO_CASH = True
 # V7642 (2026-12-02 형 지시): "종목 수 제한을 두지 말고 금액 되는 대로 총량제한으로".
 # True면 동시보유 20종목 상한과 보유감시 지연 신규진입 차단을 모두 끈다 → 예수금(총량)만 남는다. 실전 전에는 False.
 V7642_NO_POSITION_CAP = True
+# V7643 (2026-12-02 형 지시): 보유 종목을 한 바퀴에 2개씩 감시(종목당 감시 간격 약 절반). 키움 조회가 한 바퀴에 2번쯤 늘어난다.
+V7643_POSITIONS_PER_LOOP = 2
 # V7621 (2026-11-11 형 지시): 최근 3거래일 +50% 이상 급등 종목은 자동 신규매수 제외(수동 매수는 그대로).
 # 예) NHN 11/05 51,100 → 11/10 77,400 (+51.5%). 하루 10~20%씩 흔들려 1:3:9 물타기와 맞지 않는다.
 V7621_HOT_DAYS = 3
@@ -2598,23 +2600,24 @@ def _v7636_swap_header_sizes(root: Any) -> None:
                 if not any(isinstance(c, tk.Label) and c.winfo_manager() == "pack" for c in card.winfo_children()
                            if c is not band):
                     continue     # 단계 안내판(오른쪽 '단계별 의미')의 줄은 건드리지 않는다
-                band.configure(pady=5)                    # V7641: 단계 탭 아래로 15% 더 크게(3→5)
+                band.configure(pady=7)                    # V7641 3→5 · V7643 단계 탭 15% 더(5→7)
                 band.pack_configure(side="left", fill="y")
                 widget.configure(font=(V7614_TABLE_FONT[0], 10, "bold"), padx=4)
                 widget.pack_configure(fill="both", expand=True)
                 for child in card.winfo_children():
                     if child is band or not isinstance(child, tk.Label) or child.winfo_manager() != "pack":
                         continue
-                    child.configure(font=(V7614_TABLE_FONT[0], 12, "bold"), pady=3)    # V7641: 1→3
+                    child.configure(font=(V7614_TABLE_FONT[0], 12, "bold"), pady=5)    # V7641 1→3 · V7643 3→5
                     child.pack_configure(side="left", fill="both", expand=True, padx=(4, 6))
             elif isinstance(widget, ttk.Label) and str(widget.cget("text") or "") in summary_names:
                 box = widget.master
-                box.configure(padding=(10, 1))                 # V7641: 합계칸이 너무 커서 줄임(여백 3→1 · 이름 10→9 · 금액 16→14)
-                widget.configure(font=(V7614_TABLE_FONT[0], 9, "bold"))
+                # V7643: 합계칸 높이 15% 더 줄이고 이름 글씨는 20% 키움(이름 9→11 · 금액 14→12 · 여백 1→0)
+                box.configure(padding=(10, 0))
+                widget.configure(font=(V7614_TABLE_FONT[0], 11, "bold"))
                 widget.pack_configure(side="top")
                 for child in box.winfo_children():
                     if isinstance(child, ttk.Label) and child is not widget and child.winfo_manager() == "pack":
-                        child.configure(font=(V7614_TABLE_FONT[0], 14, "bold"))
+                        child.configure(font=(V7614_TABLE_FONT[0], 12, "bold"))
                         child.pack_configure(side="top")
         except Exception:
             continue
@@ -10474,7 +10477,16 @@ def _v7638_monitor(self) -> bool:
             step(datetime.now(KST))
         except Exception as exc:
             self._show_throttled_error("v7640-step", f"V7640 종가매수 단계 보류 | {type(exc).__name__}: {exc}", 120.0)
-    return _V7638_BASE_MONITOR(self)
+    result = _V7638_BASE_MONITOR(self)
+    for _ in range(max(0, int(V7643_POSITIONS_PER_LOOP) - 1)):    # V7643: 한 바퀴에 보유 종목 2개(라운드로빈 다음 종목)
+        if len(getattr(self.broker, "positions", {}) or {}) < 2:
+            break
+        try:
+            result = bool(_V7638_BASE_MONITOR(self)) or bool(result)
+        except Exception as exc:
+            self._show_throttled_error("v7643", f"V7643 추가 보유감시 보류 | {type(exc).__name__}", 120.0)
+            break
+    return result
 
 
 for _name, _func in {
@@ -10773,7 +10785,9 @@ def _v7640_buy(self, item: dict[str, Any], mode: str) -> bool:
     if quantity < 1 or expected * quantity * 1.001 > float(self.broker.cash):
         self.logger.warning("V7640 종가매수 건너뜀 %s | 1주 가격이 100만원 초과 또는 예수금 부족", item.get("name"))
         return False
-    tag = "11/30 종가 소급체결" if mode == "catchup" else "종가"
+    day_text = str(item.get("day", ""))
+    tag = (f"{int(day_text[4:6])}/{int(day_text[6:8])} 종가 소급체결" if len(day_text) == 8 else "종가 소급체결") \
+        if mode == "catchup" else "종가"
     reason = f"V7640|{tag}|{item['reason']}|PAPER_ONLY"
     signal = _V753.Signal(symbol, _V753.SignalAction.BUY, 130.0, reason, float(quote.price), datetime.now(KST),
                           PATTERN, V7609_FIXED_STOP_LOSS_PCT, _SPLIT13.FIRST_TARGET)

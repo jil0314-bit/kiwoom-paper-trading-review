@@ -25,6 +25,11 @@ START_DAY = date(2026, 12, 1)   # V7640d (12/2 형 "따로 그만하라는 말�
 CATCHUP_DAY = date(2026, 11, 30)
 CATCHUP_FROM = datetime(2026, 11, 30, 15, 30, tzinfo=KST)
 CATCHUP_UNTIL = datetime(2026, 12, 1, 9, 0, tzinfo=KST)
+# V7643 (12/2 형): 12/2는 대시보드가 14:45에 꺼져 종가매수를 못 함 → 12/2 종가로 소급(다음에 켤 때, 12/3 09:00 전까지)
+CATCHUPS = (
+    (CATCHUP_DAY, CATCHUP_FROM, CATCHUP_UNTIL),
+    (date(2026, 12, 2), datetime(2026, 12, 2, 15, 30, tzinfo=KST), datetime(2026, 12, 3, 9, 0, tzinfo=KST)),
+)
 SCAN_FROM = time(15, 0)
 BUY_FROM = time(15, 15)
 BUY_UNTIL = time(15, 19)
@@ -35,7 +40,7 @@ def mode(now: datetime) -> str:
     now = now.astimezone(KST)
     if not ENABLED:
         return ""
-    if CATCHUP_FROM <= now < CATCHUP_UNTIL:
+    if catchup_day(now) is not None:
         return "catchup"
     if live_day(now.date()):
         if BUY_FROM <= now.time() < BUY_UNTIL:
@@ -43,6 +48,14 @@ def mode(now: datetime) -> str:
         if SCAN_FROM <= now.time() < BUY_FROM:
             return "scan"
     return ""
+
+
+def catchup_day(now: datetime) -> date | None:
+    now = now.astimezone(KST)
+    for day, start, until in CATCHUPS:
+        if start <= now < until:
+            return day
+    return None
 
 
 def live_day(day: date) -> bool:
@@ -53,7 +66,8 @@ def live_day(day: date) -> bool:
 def target_day(now: datetime) -> str:
     """일봉 마지막 줄이 이 날짜여야 한다(소급이면 11/30)."""
     now = now.astimezone(KST)
-    return CATCHUP_DAY.strftime("%Y%m%d") if mode(now) == "catchup" else now.strftime("%Y%m%d")
+    day = catchup_day(now) if mode(now) == "catchup" else None
+    return day.strftime("%Y%m%d") if day is not None else now.strftime("%Y%m%d")
 
 
 def signal(rows: list[dict], *, v7628_signal, v7639_classify) -> str | None:
