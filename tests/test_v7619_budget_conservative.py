@@ -89,7 +89,8 @@ class EngineTests(unittest.TestCase):
         self.folder = Path(self.tmp.name)
         self.patches = [mock.patch.object(engine, "V7613_STATE_FILE", self.folder / "split.json"),
                         mock.patch.object(engine, "V7613_VIEW_FILE", self.folder / "view.json"),
-                        mock.patch.object(engine, "V7630_CARRY_OUTSIDE_BUDGET", False)]   # 실전 방식(보유 전체가 한도)
+                        mock.patch.object(engine, "V7630_CARRY_OUTSIDE_BUDGET", False),   # 실전 방식(보유 전체가 한도)
+                        mock.patch.object(engine, "V7641_BUDGET_TO_CASH", False)]         # V7641 모의 해제 스위치 끈 실전 한도 5,000만
         for p in self.patches: p.start()
 
     def tearDown(self):
