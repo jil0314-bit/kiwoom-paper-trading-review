@@ -80,7 +80,7 @@
     "SOURCE/core/bot_v75_94_multi_admission_paper.py": "f05494490f81701f917ecfaa71e0945ff5b0cd17db685980657bbe3b16fdc982",
     "SOURCE/core/bot_v75_95_complete_locked_paper.py": "b93a206659308070b28b2dc4b539cd7b199054efcbef52731b924f8f43b4fca9",
     "SOURCE/core/bot_v75_9_1_daily_cumulative_volume_log_fix_paper.py": "6a11a73531314539a984343c980b320497a4a554d8b448bfa307eb2449378f0b",
-    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "adb579082bd521eb0d281465455326ff3a2a2d2dfed898f05826fa49610a6e78",
+    "SOURCE/core/bot_v76_00_three_stage_ctrlv_paper.py": "9b90fa5423297859fdda390666c61fe61384848ff99cc04cc0b1076e2b795b4d",
     "SOURCE/core/v7609_prebuy_rules.py": "2e16bdb87558bc4f52ad19d54c8b26851a09285c501615b2f9bfd1488020b8a4",
     "SOURCE/core/entry_quality_report_v3.py": "24ff4b247051bcc1a31377cf16c493ba8971f5c99cbe6a5580485bb9554ea905",
     "SOURCE/core/entry_quality_tracker.py": "faf7b211feee7060dfcfd4acb78efdb10d46abf9605b78c6b58a7bf7cea8ec8f",
@@ -161,7 +161,10 @@
     "SOURCE/core/v7639_daily_watch_rules.py": "ebc2945ed102ab29a1c1755a7b1e497ed602cf5fac8e8d40dd40e4b5af84e94a",
     "tests/test_v7639_daily_watch.py": "ffd9828ed685d0de47ebe0589df0c1d5634d1a923994c7f94fdc2da1cf409d77",
     "SOURCE/core/v7640_close_buy_rules.py": "2847d6b090bd02b2275275ecc8e42b59eda7ed09218991253dc3cdc236815beb",
+    "SOURCE/core/v7646_financial_rules.py": "106a5934ed80e58a27ab2d1cd5988bf92c81abb8fbdebd097c1e304092702642",
     "tests/test_v7640_close_buy.py": "2a079c84552f6b80661493504918ab14748e0cab1ea46e4f2b98d9f6359b4b1b",
+    "tests/test_v7646_loss_filter.py": "105f87cdc23d17d71f913ebf43ed804a5f4cca5ffd26e6ccafe5d4f26629dc35",
+    "tests/test_v7645_total_assets.py": "cb24b142b10bb3aaed13162164b62cd526b100751f27a30707d501d038bd7f36",
     "tests/test_v7641_budget_cash.py": "cbe7a14bcc618619b0ad64f0e7d94c9957ab06d573c7275f47651d0ecca23def"
   },
   "change_id": "V7644-CLOSE-BUY-AUDIT-20261202"

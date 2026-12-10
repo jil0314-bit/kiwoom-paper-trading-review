@@ -40,6 +40,7 @@ import v7610_entry_policy as _ENTRY_POLICY
 import v7610_pullback_shadow as _PULLBACK
 import v7612_pattern_rules as _PATTERN12
 import v7613_split_rules as _SPLIT13
+import v7646_financial_rules as _FIN46
 import v7614_chart_panel as _CHART14
 import v7619_conservative_rules as _CONS19
 import v7620_command_rules as _CMD20
@@ -51,7 +52,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-10 V7646 2단계안(부실=매수 제외·실적부진=1차만) · V7647 해당 보유 종목 한 번 정리 · 2026-12-10 V7645 합계칸에 총자산(현재가·원금 대비) 추가 · 2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -139,6 +140,12 @@ V7609_TAKE_PROFIT_PCT = 0.02
 V7613_SPLIT_PATTERNS = {PATTERN, BREAKOUT_PATTERN, TAIL_PATTERN, CARRY_PATTERN}
 V7613_STATE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7613_split_positions.json"
 V7613_VIEW_FILE = BASE_DIR.parent / "runtime_v7592" / "v7613_split_view.json"
+# V7646 (2026-12-10 형 지시, 2단계안): ① 상장유지 위험(거래소 지정·자본잠식 50%·연매출 30억 미만)은 아예 안 사고
+# ② 실적 부진(3년 연속 영업적자·영업이익 반토막·분기매출 30억 미만·부채 200%+적자)은 1차만 사고 2·3차는 안 한다.
+V7646_ENABLED = True
+V7646_CACHE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7646_financials.json"
+V7646_REFRESH_DAYS = 7        # 실적은 자주 안 바뀐다 — 일주일마다 다시 받는다
+V7646_RETRY_SECONDS = 1800    # 받기 실패하면 30분 뒤 다시
 # V7620 형 지시(보유 종목 목표 %·이월, 오늘 장 약함) — 재시작에도 유지되는 원장
 V7620_OVERRIDE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7620_user_overrides.json"
 # V7638 (2026-11-30 형 지시): 형 직접 주문(수량·지정가)·매수 보류 원장 + 전 종목 이름표(이름으로 주문하려고)
@@ -2520,13 +2527,78 @@ def _v7634_zebra_tag(tree: Any, tag: str) -> str:
     return zebra
 
 
+V7645_ASSET_NAME = "총자산(현재가)"
+
+
+def v7645_asset_text(view: dict[str, Any]) -> str:
+    """합계칸 '총자산(현재가)' 글자: 금액과 원금 대비 증감률."""
+    try:
+        total = float(view.get("total_assets"))
+    except (TypeError, ValueError):
+        return "-"
+    start = float(view.get("start_capital", 0) or 0)
+    if start > 0:
+        return f"{total:,.0f} ({total / start - 1:+.2%})"
+    return f"{total:,.0f}"
+
+
+def _v7645_install_total_assets(root: Any) -> None:
+    """V7645: 합계칸 맨 오른쪽(가용현금 옆)에 '총자산(현재가)' 칸을 하나 더 만든다. 2초마다 갱신."""
+    import tkinter as tk
+    from tkinter import ttk
+    if getattr(root, "_v7645_asset_var", None) is not None:
+        return
+    cash_label = None
+    pending = list(root.winfo_children())
+    while pending:
+        widget = pending.pop()
+        try:
+            pending.extend(widget.winfo_children())
+        except Exception:
+            continue
+        if isinstance(widget, ttk.Label) and str(widget.cget("text") or "") == "가용현금":
+            cash_label = widget
+            break
+    if cash_label is None:
+        return
+    cash_box = cash_label.master
+    strip = cash_box.master
+    colors = getattr(parent, "_R21_SUMMARY_COLORS", None)
+    if isinstance(colors, dict):
+        colors.setdefault(V7645_ASSET_NAME, ("#5a2a82", "#f3e6ff"))   # 다른 칸과 구분되는 보라색
+    info = cash_box.grid_info()
+    column = int(info.get("column", 4)) + 1
+    box = ttk.Frame(strip, style="Panel2.TFrame", padding=(10, 3))
+    box.grid(row=int(info.get("row", 0)), column=column, sticky="nsew", padx=(4, 0))
+    strip.columnconfigure(column, weight=1)
+    ttk.Label(box, text=V7645_ASSET_NAME).pack()
+    variable = tk.StringVar(master=root, value="-")
+    ttk.Label(box, textvariable=variable, font=("맑은 고딕", 12, "bold")).pack()
+    root._v7645_asset_var = variable
+
+    def refresh() -> None:
+        try:
+            if not root.winfo_exists():
+                return
+            view = json.loads(V7613_VIEW_FILE.read_text(encoding="utf-8"))
+            variable.set(v7645_asset_text(view))
+        except Exception:
+            pass
+        try:
+            root.after(2000, refresh)
+        except Exception:
+            pass
+
+    refresh()
+
+
 def _v7633_compact_header(root: Any) -> None:
     """V7633 (2026-11-25 형 지시): 표·차트 위 머리 부분(제목·단계카드·합계카드)을 약 30% 줄인다.
     글씨 크기는 그대로(60대 가독성) — 여백을 줄이고, 카드 아래 작은 설명줄을 빼고, 합계카드는 이름·값을 한 줄로."""
     import tkinter as tk
     import tkinter.font as tkfont
     from tkinter import ttk
-    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금"}
+    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME}
     pending = list(root.winfo_children())
     while pending:
         widget = pending.pop()
@@ -2583,7 +2655,7 @@ def _v7636_swap_header_sizes(root: Any) -> None:
     화면 배치 전용 — 값·색·클릭 동작은 그대로. 여러 번 불려도 결과가 같다."""
     import tkinter as tk
     from tkinter import ttk
-    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금"}
+    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME}
     pending = list(root.winfo_children())
     while pending:
         widget = pending.pop()
@@ -3553,6 +3625,10 @@ def _install_gui_fit_and_colors() -> None:
                 pass
             _v7620_fit_height(root)   # V7620: 2칸으로 줄였으면 남는 높이를 표에 돌려준다
         try:
+            _v7645_install_total_assets(root)   # V7645: 합계칸에 '총자산(현재가)' 추가(아래 크기 조정이 같이 적용되도록 먼저)
+        except Exception:
+            pass
+        try:
             _v7633_compact_header(root)   # V7633: 머리 부분 30% 축소 → 표·차트가 그만큼 커진다
         except Exception:
             pass
@@ -4386,6 +4462,109 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             if quoted > 0:
                 values.append(quoted)
         return max(values) if values else None
+
+    # ------------------------------------------------------------ V7646 적자기업 제외
+    def _v7646_cache(self) -> dict[str, Any]:
+        cache = getattr(self, "_v7646_mem", None)
+        if cache is None:
+            try:
+                cache = json.loads(V7646_CACHE_FILE.read_text(encoding="utf-8"))
+                if not isinstance(cache, dict):
+                    cache = {}
+            except (OSError, ValueError):
+                cache = {}
+            self._v7646_mem = cache
+            self._v7646_lock = threading.Lock()
+        return cache
+
+    def _v7646_fetch(self, code: str) -> None:
+        """네이버 연간 실적(조회 전용)을 받아 저장. 실패하면 30분 뒤 재시도로 표시."""
+        import urllib.request
+        cache = self._v7646_cache()
+        entry: dict[str, Any] = {"at": time.time()}
+        try:
+            payloads = {}
+            for kind in ("annual", "quarter"):
+                request = urllib.request.Request(_FIN46.SOURCE.format(code=code, kind=kind), headers={"User-Agent": "Mozilla/5.0"})
+                payloads[kind] = json.loads(urllib.request.urlopen(request, timeout=4).read().decode("utf-8", "replace"))
+            entry.update(ok=True, fin=_FIN46.extract(payloads["annual"], payloads["quarter"]))
+        except Exception as exc:
+            entry.update(ok=False, error=type(exc).__name__)
+        with self._v7646_lock:
+            cache[code] = entry
+            try:
+                V7646_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                temporary = V7646_CACHE_FILE.with_suffix(".tmp")
+                temporary.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+                temporary.replace(V7646_CACHE_FILE)
+            except OSError:
+                pass
+
+    def _v7646_fresh(self, entry: Any) -> bool:
+        if not isinstance(entry, dict) or (entry.get("ok") and "fin" not in entry):
+            return False   # 예전(1단계) 형식 저장본은 다시 받는다
+        age = time.time() - float(entry.get("at", 0) or 0)
+        return age < (V7646_REFRESH_DAYS * 86400 if entry.get("ok") else V7646_RETRY_SECONDS)
+
+    def _v7646_queue(self, code: str) -> None:
+        """화면·단계 경로용: 기다리지 않고 뒤에서 받는다."""
+        pending = getattr(self, "_v7646_pending", None)
+        if pending is None:
+            pending = self._v7646_pending = []
+            def worker() -> None:
+                while True:
+                    try:
+                        item = pending.pop(0) if pending else None
+                        if item is None:
+                            time.sleep(1.0)
+                            continue
+                        if not self._v7646_fresh(self._v7646_cache().get(item)):
+                            self._v7646_fetch(item)
+                        time.sleep(0.5)
+                    except Exception:
+                        time.sleep(2.0)
+            threading.Thread(target=worker, name="V7646Financials", daemon=True).start()
+        if code not in pending and len(pending) < 500:
+            pending.append(code)
+
+    def _v7646_flags(self, code: str) -> str:
+        """거래소 지정 표시(관리종목 등) — V7638 전 종목 이름표를 받을 때 같이 저장한다."""
+        try:
+            mtime = V7638_MASTER_FILE.stat().st_mtime
+            if getattr(self, "_v7646_flag_mtime", None) != mtime:
+                loaded = json.loads(V7638_MASTER_FILE.read_text(encoding="utf-8"))
+                self._v7646_flag_map = dict(loaded.get("flags") or {})
+                self._v7646_flag_mtime = mtime
+        except Exception:
+            return ""
+        return str(getattr(self, "_v7646_flag_map", {}).get(code, ""))
+
+    def _v7646_tier(self, symbol: str, fetch: bool = False) -> tuple[str, str]:
+        """('hard'|'first_only'|'', 사유). fetch=True면 실적이 없을 때 바로 받는다(매수 직전 경로)."""
+        if not V7646_ENABLED:
+            return "", ""
+        code = str(symbol).strip().split("_")[0].upper()
+        if not code:
+            return "", ""
+        flags = self._v7646_flags(code)
+        if flags:
+            return _FIN46.classify(None, flags)
+        cache = self._v7646_cache()
+        entry = cache.get(code)
+        if not self._v7646_fresh(entry):
+            if fetch:
+                self._v7646_fetch(code)
+                entry = cache.get(code)
+            else:
+                self._v7646_queue(code)
+        if not isinstance(entry, dict) or not entry.get("ok") or "fin" not in entry:
+            return "", ""
+        return _FIN46.classify(entry.get("fin"))
+
+    def _v7646_loss_reason(self, symbol: str, fetch: bool = False) -> str:
+        """아예 사지 않는 종목(1단계)이면 사유, 아니면 빈 글자. 2단계(1차만)는 여기서 막지 않는다."""
+        tier, reason = self._v7646_tier(symbol, fetch)
+        return reason if tier == _FIN46.HARD else ""
 
     def _v7625_thin_reason(self, symbol: str, now: datetime | None = None) -> str:
         now = (now or datetime.now(KST)).astimezone(KST)
@@ -7023,9 +7202,10 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                 and str(symbol) not in getattr(self, "manual_watch", {})
                 and str(symbol) not in getattr(getattr(self, "broker", None), "positions", {})
                 and not any(token in reason_text for token in ("사용자", "형 의견", "수동", "직접관심"))):
-            thin = self._v7625_thin_reason(str(symbol), now)
+            thin = self._v7625_thin_reason(str(symbol), now) or self._v7646_loss_reason(str(symbol))
             if thin:
                 # V7625: 거래가 너무 적은 종목은 새 단계로 올리지 않는다(형이 직접 넣은 종목·보유 종목은 제외).
+                # V7646: 적자기업(3년 연속·적자 50% 넘게 확대)도 같은 방식으로 올리지 않는다.
                 self._show_throttled_error(f"v7625-stage:{symbol}", f"V7625 단계편입 보류 {self._label(symbol)} | {thin}", 600.0)
                 return
         if stage == "관찰후보" and reason_text.startswith("V7594:관찰편입="):
@@ -8172,6 +8352,11 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                 self.pending_entries.pop(symbol, None)
                 self._show_throttled_error(f"v7625:{symbol}", f"V7625 자동매수 제외 {self._label(symbol)} | {thin}", 300.0)
                 return False
+            loss = self._v7646_loss_reason(symbol, fetch=True)
+            if loss:
+                self.pending_entries.pop(symbol, None)
+                self._show_throttled_error(f"v7646:{symbol}", f"V7646 자동매수 제외(부실기업) {self._label(symbol)} | {loss}", 600.0)
+                return False
             hot = self._v7621_hot_reason(symbol)
             if hot:
                 self.pending_entries.pop(symbol, None)
@@ -8497,6 +8682,11 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         if split.get("close_bet"):
             return False   # V7628 종가배팅: 추가매수 없음
         tranche = int(split.get("tranche", 1))
+        if tranche < _SPLIT13.MAX_TRANCHE and not self._v7620_position_override(symbol):
+            tier, loss = self._v7646_tier(symbol)
+            if tier:   # V7646: 부실·실적부진 기업에는 2·3차로 돈을 더 넣지 않는다(목표가 매도 대기)
+                split["watch"] = f"추가매수 안 함({'부실기업' if tier == _FIN46.HARD else '실적부진·1차만'}: {loss.split('(')[0]}) · 목표가 매도 대기"
+                return False
         if tranche >= _SPLIT13.MAX_TRANCHE:
             split["watch"] = "3차까지 완료 · 평단+0.5% 매도 대기"
             return False
@@ -8640,6 +8830,20 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             float(position.stop_price),
         )
         return True
+
+    def _v7645_total_assets(self) -> dict[str, float]:
+        """V7645 (2026-12-10 형 지시): 현재가 기준 총자산 = 예수금 + 모든 보유 종목(분할 원장 밖 포함) 현재가 × 수량.
+        현재가를 아직 못 받은 종목은 평단으로 센다. 매도 수수료·세금은 빼지 않는다(증권사 HTS 평가금액과 같은 방식)."""
+        broker = getattr(self, "broker", None)
+        cash = float(getattr(broker, "cash", 0.0) or 0.0)
+        quotes = getattr(self, "latest_quotes", {}) or {}
+        market = 0.0
+        for symbol, position in (getattr(broker, "positions", {}) or {}).items():
+            quote = quotes.get(str(symbol))
+            price = float(getattr(quote, "price", 0) or 0) or float(position.entry_price)
+            market += price * int(position.quantity)
+        start = float(getattr(getattr(broker, "settings", None), "initial_cash", 0.0) or 0.0)
+        return {"total_assets": cash + market, "holdings_value": market, "start_capital": start}
 
     def _v7613_eod_close(self, symbol: str, quote: Any, detection_time: datetime | None) -> bool:
         if self._v7613_info(symbol) is None:
@@ -8823,6 +9027,13 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                 thin = ""
             if thin and not str(row.get("reason", "")).startswith("[거래부족"):
                 row["reason"] = f"[거래부족·자동매수 제외] {thin.split(' 거래부족')[0]} | " + str(row.get("reason", ""))
+            try:
+                tier, loss = self._v7646_tier(code)
+            except Exception:
+                tier, loss = "", ""
+            tag = {"hard": "[부실기업·매수 제외]", "first_only": "[실적부진·1차만]"}.get(tier, "")
+            if tag and not str(row.get("reason", "")).startswith(tag):
+                row["reason"] = f"{tag} {loss} | " + str(row.get("reason", ""))
         if not _SPLIT13.ENABLED:
             return
         states = self._v7613_states()
@@ -8875,6 +9086,10 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                           "자동손절 없음 · 장마감 정리 없음(다음날로 이월)"),
             "holdings": holdings, "closed": list(getattr(self, "_v7613_closed", [])),
         }
+        try:
+            view.update(self._v7645_total_assets())   # V7645: 현재가 기준 총자산
+        except Exception:
+            pass
         try:
             V7613_VIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
             temporary = V7613_VIEW_FILE.with_suffix(".tmp")
@@ -10305,7 +10520,7 @@ def _v7638_refresh_master(self) -> None:
     """전 종목 이름표를 하루 한 번 받는다(이름으로 지시하려고). 실패해도 매매에는 영향 없음."""
     try:
         loaded = json.loads(V7638_MASTER_FILE.read_text(encoding="utf-8"))
-        if str(loaded.get("date")) == _v7638_today() and loaded.get("names"):
+        if str(loaded.get("date")) == _v7638_today() and loaded.get("names") and "flags" in loaded:
             return
     except Exception:
         pass
@@ -10313,6 +10528,7 @@ def _v7638_refresh_master(self) -> None:
     if query is None:
         return
     names: dict[str, str] = {}
+    flags: dict[str, str] = {}      # V7646: 관리종목·거래정지·환기종목 등
     for market in V7638_MASTER_MARKETS:
         cont, key = "", ""
         for _page in range(30):
@@ -10324,6 +10540,9 @@ def _v7638_refresh_master(self) -> None:
                 name = str(row.get("name", "")).strip()
                 if name and re.fullmatch(r"[0-9][0-9A-Z]{5}", code):
                     names.setdefault(name, code)
+                    flag = _FIN46.flag_text(row)
+                    if flag:
+                        flags[code] = flag
             last = dict(getattr(self.client, "_last_response_headers", {}) or {})
             cont, key = str(last.get("cont-yn", "")), str(last.get("next-key", ""))
             if cont != "Y" or not key:
@@ -10333,9 +10552,9 @@ def _v7638_refresh_master(self) -> None:
         raise ValueError(f"종목 이름표가 너무 적습니다({len(names)}개)")
     V7638_MASTER_FILE.parent.mkdir(parents=True, exist_ok=True)
     temp = V7638_MASTER_FILE.with_suffix(".tmp")
-    temp.write_text(json.dumps({"date": _v7638_today(), "names": names}, ensure_ascii=False), encoding="utf-8")
+    temp.write_text(json.dumps({"date": _v7638_today(), "names": names, "flags": flags}, ensure_ascii=False), encoding="utf-8")
     temp.replace(V7638_MASTER_FILE)
-    self.logger.warning("V7638 전 종목 이름표 저장 %d개(이름으로 형 지시 가능)", len(names))
+    self.logger.warning("V7638 전 종목 이름표 저장 %d개(이름으로 형 지시 가능) · 거래소 지정 종목 %d개(V7646 매수 제외)", len(names), len(flags))
 
 
 def _v7638_tick(self) -> None:
@@ -10864,6 +11083,10 @@ def _v7640_step(self, now: datetime) -> None:
             reason = _CLOSE40.signal(rows, v7628_signal=_CBET28.signal, v7639_classify=_WATCH39.classify)
             if reason is None or _v7637_hot_hit([float(r["c"]) for r in rows[:-1]]) is not None:
                 continue
+            loss = self._v7646_loss_reason(code, fetch=True)
+            if loss:
+                self.logger.warning("V7646 종가매수 제외(부실기업) %s %s | %s", code, name, loss)
+                continue
             if not name:
                 name = str(getattr(self, "names", {}).get(code) or code)
             watch = _WATCH39.classify(rows) or {}
@@ -10906,6 +11129,10 @@ _V7640_BASE_DECORATE = V7600ThreeStageEngine._v7613_decorate_rows
 
 
 def _v7640_decorate(self, rows: list[dict[str, Any]], now: datetime) -> None:
+    try:
+        self._v7647_cleanup_step(now)
+    except Exception as exc:
+        self._show_throttled_error("v7647", f"V7647 부실·실적부진 보유 정리 보류 | {type(exc).__name__}: {exc}", 120.0)
     try:
         self._v7640_step(now)
     except Exception as exc:
@@ -10964,9 +11191,101 @@ def _v7644_audit_step(self) -> None:
         return
 
 
+# V7647 (2026-12-10 형 "현재 종목 가운데 해당 종목이 있으면 아예 제외해서 새롭게 시작하자"):
+# V7646 2단계안을 켠 뒤 첫 정규장(09:00:30~15:19)에서, 그때 보유 중인 종목 가운데 1단계(부실)·2단계(실적부진)에
+# 해당하는 종목을 한 번만 전량 매도한다(형 직접 매도와 같은 경로). 끝나면 다시 하지 않는다(기록 파일).
+V7647_ENABLED = True
+V7647_FILE = BASE_DIR.parent / "runtime_v7592" / "v7647_cleanup.json"
+V7647_STEP_SECONDS = 3.0
+V7647_MAX_TRIES = 3
+
+
+def _v7647_persist(self) -> None:
+    try:
+        V7647_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp = V7647_FILE.with_suffix(".tmp")
+        temp.write_text(json.dumps(self._v7647_state, ensure_ascii=False, indent=1), encoding="utf-8")
+        temp.replace(V7647_FILE)
+    except OSError:
+        pass
+
+
+def _v7647_cleanup_step(self, now: datetime) -> None:
+    if not (V7647_ENABLED and V7646_ENABLED):
+        return
+    now = now.astimezone(KST)
+    if now.weekday() >= 5 or not (dt_time(9, 0, 30) <= now.time() < dt_time(15, 19)):
+        return
+    state = getattr(self, "_v7647_state", None)
+    if state is None:
+        try:
+            state = json.loads(V7647_FILE.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                state = {}
+        except (OSError, ValueError):
+            state = {}
+        self._v7647_state = state
+    if state.get("done"):
+        return
+    mono = time.monotonic()
+    if mono < float(getattr(self, "_v7647_next", 0.0)):
+        return
+    self._v7647_next = mono + V7647_STEP_SECONDS
+    positions = getattr(self.broker, "positions", {}) or {}
+    if "todo" not in state:
+        state.update(started=now.isoformat(), todo=sorted(str(c) for c in positions), sold=[], kept=[], failed={})
+        self.logger.warning("V7647 부실·실적부진 보유 정리 시작 | 보유 %d종목 검사", len(state["todo"]))
+        self._v7647_persist()
+        return
+    if not state["todo"]:
+        state["done"] = now.isoformat()
+        self.logger.warning("V7647 정리 끝 | 매도 %d종목(%s) · 유지 %d종목", len(state["sold"]),
+                            ", ".join(x["name"] for x in state["sold"]), len(state["kept"]))
+        self._v7647_persist()
+        return
+    code = state["todo"][0]
+    name = str(getattr(self, "names", {}).get(code) or (self._v7613_info(code) or {}).get("name") or code)
+    if code not in positions:
+        state["todo"].pop(0)
+        self._v7647_persist()
+        return
+    tier, reason = self._v7646_tier(code, fetch=True)
+    entry = self._v7646_cache().get(code.upper())
+    known = bool(tier) or (isinstance(entry, dict) and entry.get("ok"))
+    tries = int(state["failed"].get(code, 0))
+    if not known and tries + 1 < V7647_MAX_TRIES:
+        state["failed"][code] = tries + 1                  # 실적을 못 받았으면 뒤로 돌려 다시
+        state["todo"].append(state["todo"].pop(0))
+        self._v7647_persist()
+        return
+    if not tier:
+        state["todo"].pop(0)
+        state["kept"].append({"symbol": code, "name": name, "note": "" if known else "실적 자료 없음"})
+        self._v7647_persist()
+        return
+    try:
+        result = self._v7638_sell_now({"id": f"V7647|{code}|{now:%Y%m%d}", "symbol": code, "name": name, "sell_mode": "전량"})
+    except Exception as exc:
+        state["failed"][code] = tries + 1
+        if tries + 1 >= V7647_MAX_TRIES:
+            state["todo"].pop(0)
+            state["kept"].append({"symbol": code, "name": name, "note": f"매도 실패 {type(exc).__name__}"})
+            self.logger.warning("V7647 정리 매도 실패(그대로 보유) %s | %s", name, exc)
+        else:
+            state["todo"].append(state["todo"].pop(0))
+        self._v7647_persist()
+        return
+    state["todo"].pop(0)
+    state["sold"].append({"symbol": code, "name": name, "tier": tier, "reason": reason, "result": str(result)[:200],
+                          "at": now.isoformat()})
+    self.logger.warning("V7647 %s 정리 매도 %s | %s | %s", "부실기업" if tier == _FIN46.HARD else "실적부진", name, reason, result)
+    self._v7647_persist()
+
+
 for _name, _func in {"_v7640_load": _v7640_load, "_v7640_persist": _v7640_persist, "_v7640_universe": _v7640_universe,
                      "_v7640_buy": _v7640_buy, "_v7640_step": _v7640_step, "_v7613_decorate_rows": _v7640_decorate,
-                     "_v7644_audit_step": _v7644_audit_step}.items():
+                     "_v7644_audit_step": _v7644_audit_step,
+                     "_v7647_persist": _v7647_persist, "_v7647_cleanup_step": _v7647_cleanup_step}.items():
     setattr(V7600ThreeStageEngine, _name, _func)
 del _name, _func
 
