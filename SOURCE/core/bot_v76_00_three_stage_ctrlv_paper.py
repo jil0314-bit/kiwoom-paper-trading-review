@@ -41,6 +41,7 @@ import v7610_pullback_shadow as _PULLBACK
 import v7612_pattern_rules as _PATTERN12
 import v7613_split_rules as _SPLIT13
 import v7646_financial_rules as _FIN46
+import v7650_market_feed_rules as _FEED50
 import v7614_chart_panel as _CHART14
 import v7619_conservative_rules as _CONS19
 import v7620_command_rules as _CMD20
@@ -52,7 +53,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-11 V7648 지수 급락 중(SHOCK·회복대기 또는 지수 당일 -2% 이하) 2·3차 추가매수 멈춤 · 2026-12-10 V7646 2단계안(부실=매수 제외·실적부진=1차만) · V7647 해당 보유 종목 한 번 정리 · 2026-12-10 V7645 합계칸에 총자산(현재가·원금 대비) 추가 · 2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-12 V7649 종가매수 종목은 2차 자리를 건너뛰고 원래 3차 자리에서 2차(200만)로 사고 끝(3차 없음) · V7650 나스닥선물(야후) 1분마다·장중 수급 10분마다 기록, 밤사이 나스닥 -1.5% 이하인 날 종가매수 종목 추가매수 멈춤, 합계칸에 나스닥선물 · 2026-12-11 V7648 지수 급락 중(SHOCK·회복대기 또는 지수 당일 -2% 이하) 2·3차 추가매수 멈춤 · 2026-12-10 V7646 2단계안(부실=매수 제외·실적부진=1차만) · V7647 해당 보유 종목 한 번 정리 · 2026-12-10 V7645 합계칸에 총자산(현재가·원금 대비) 추가 · 2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -151,6 +152,16 @@ V7648_ENABLED = True
 V7648_PAUSE_STATES = ("SHOCK", "RECOVERY_WAIT", "DATA_HALT")
 V7648_DAY_DROP = -0.02
 V7648_SNAPSHOT_MAX_AGE = 180.0     # 이보다 오래된 시장 판정이면 보지 않는다(그때는 기존 규칙대로)
+# V7649 (2026-12-11 밤 형 지시): 종가매수(V7640) 종목은 2차 타점은 사지 않고 넘기고, 우리 로직의 3차 타점이 올 때 그 자리에서 2차(200만)로 산다.
+#   그 뒤 추가매수 없음(3차 금지). 분봉 매수 종목은 1·2·3차 그대로.
+#   재현 — 실제 장부(12/1~12/11 종가매수 중 2차 이상 83건, 12/11 종가 평가 포함): 현행 -575만 → 형안 -309만
+#     (3차까지 간 40건 -645만 → -276만 / 2차에서 끝난 43건 +70만 → -32만: 2차 자리 반등으로 팔던 작은 수익은 줄어든다)
+#   일봉 근사 재현(27,832건·450일): 건당 -3.63만 → -1.08만, 최악 한 건 -408만 → -154만
+V7649_ENABLED = True
+V7649_MAX_TRANCHE = 2
+# V7650 (2026-12-11 밤 형 지시): 나스닥 선물(야후 NQ=F)·장중 수급(키움 ka10051 + 네이버) 기록. 규칙: v7650_market_feed_rules.py
+V7650_LOG_DIR = BASE_DIR.parent / "runtime_v7592" / "market_log"
+V7650_NOW_FILE = BASE_DIR.parent / "runtime_v7592" / "v7650_market_now.json"
 V7646_CACHE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7646_financials.json"
 V7646_REFRESH_DAYS = 7        # 실적은 자주 안 바뀐다 — 일주일마다 다시 받는다
 V7646_RETRY_SECONDS = 1800    # 받기 실패하면 30분 뒤 다시
@@ -2600,13 +2611,74 @@ def _v7645_install_total_assets(root: Any) -> None:
     refresh()
 
 
+V7650_NQ_NAME = "나스닥선물"
+
+
+def _v7650_install_nq(root: Any) -> None:
+    """V7650: 합계칸 '총자산(현재가)' 옆에 '나스닥선물' 칸(현재가·전일대비·밤사이·장중). 2초마다 갱신."""
+    import tkinter as tk
+    from tkinter import ttk
+    if getattr(root, "_v7650_nq_var", None) is not None:
+        return
+    anchor = None
+    pending = list(root.winfo_children())
+    while pending:
+        widget = pending.pop()
+        try:
+            pending.extend(widget.winfo_children())
+        except Exception:
+            continue
+        if isinstance(widget, ttk.Label) and str(widget.cget("text") or "") in (V7645_ASSET_NAME, "가용현금"):
+            if anchor is None or str(widget.cget("text")) == V7645_ASSET_NAME:
+                anchor = widget
+    if anchor is None:
+        return
+    anchor_box = anchor.master
+    strip = anchor_box.master
+    colors = getattr(parent, "_R21_SUMMARY_COLORS", None)
+    if isinstance(colors, dict):
+        colors.setdefault(V7650_NQ_NAME, ("#1f4e79", "#e6f0fa"))   # 남색 — 해외 지표
+    info = anchor_box.grid_info()
+    column = int(info.get("column", 5)) + 1
+    box = ttk.Frame(strip, style="Panel2.TFrame", padding=(10, 3))
+    box.grid(row=int(info.get("row", 0)), column=column, sticky="nsew", padx=(4, 0))
+    strip.columnconfigure(column, weight=1)
+    ttk.Label(box, text=V7650_NQ_NAME).pack()
+    variable = tk.StringVar(master=root, value="-")
+    value_label = ttk.Label(box, textvariable=variable, font=("맑은 고딕", 11, "bold"))
+    value_label.pack()
+    root._v7650_nq_var = variable
+
+    def refresh() -> None:
+        try:
+            if not root.winfo_exists():
+                return
+            view = json.loads(V7613_VIEW_FILE.read_text(encoding="utf-8"))
+            text = str(view.get("v7650_nq_text") or "-")
+            if view.get("v7650_night_pause"):
+                text += " (2차멈춤)"
+            variable.set(text)
+            try:   # 밤사이 -1.5% 이하면 빨강
+                value_label.configure(foreground="#c00000" if view.get("v7650_night_pause") else "")
+            except Exception:
+                pass
+        except Exception:
+            pass
+        try:
+            root.after(2000, refresh)
+        except Exception:
+            pass
+
+    refresh()
+
+
 def _v7633_compact_header(root: Any) -> None:
     """V7633 (2026-11-25 형 지시): 표·차트 위 머리 부분(제목·단계카드·합계카드)을 약 30% 줄인다.
     글씨 크기는 그대로(60대 가독성) — 여백을 줄이고, 카드 아래 작은 설명줄을 빼고, 합계카드는 이름·값을 한 줄로."""
     import tkinter as tk
     import tkinter.font as tkfont
     from tkinter import ttk
-    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME}
+    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME, V7650_NQ_NAME}
     pending = list(root.winfo_children())
     while pending:
         widget = pending.pop()
@@ -2663,7 +2735,7 @@ def _v7636_swap_header_sizes(root: Any) -> None:
     화면 배치 전용 — 값·색·클릭 동작은 그대로. 여러 번 불려도 결과가 같다."""
     import tkinter as tk
     from tkinter import ttk
-    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME}
+    summary_names = {"보유합계", "평가손익", "실현손익(오늘)", "총손익", "가용현금", V7645_ASSET_NAME, V7650_NQ_NAME}
     pending = list(root.winfo_children())
     while pending:
         widget = pending.pop()
@@ -3637,6 +3709,10 @@ def _install_gui_fit_and_colors() -> None:
         except Exception:
             pass
         try:
+            _v7650_install_nq(root)             # V7650: 합계칸에 '나스닥선물' 추가
+        except Exception:
+            pass
+        try:
             _v7633_compact_header(root)   # V7633: 머리 부분 30% 축소 → 표·차트가 그만큼 커진다
         except Exception:
             pass
@@ -4494,6 +4570,125 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         if daily and min(daily) <= V7648_DAY_DROP:
             return f"지수 당일 {min(daily):+.1%}"
         return ""
+
+    # ------------------------------------------------------------ V7649 종가매수 종목 2차 = 원래 3차 자리
+    def _v7649_close_buy_rule(self, symbol: str) -> bool:
+        """V7649 규칙을 적용할 종목인가: 종가매수로 들어온 종목(형 개별 지시 종목은 제외)."""
+        if not V7649_ENABLED:
+            return False
+        try:
+            return bool(self._v7640_is_close_buy(symbol)) and not self._v7620_position_override(symbol)
+        except Exception:
+            return False
+
+    # ------------------------------------------------------------ V7650 나스닥 선물·장중 수급 기록
+    def _v7650_ensure(self) -> None:
+        if not _FEED50.ENABLED or getattr(self, "_v7650_started", False):
+            return
+        if not hasattr(getattr(self, "client", None), "_v7628_query"):
+            return   # 실제 키움 시세 연결이 있을 때만(시험용 대역에서는 띄우지 않음)
+        self._v7650_started = True
+
+        def worker() -> None:
+            next_nq = next_flow = 0.0
+            while True:
+                try:
+                    mono = time.monotonic()
+                    now = datetime.now(KST)
+                    if mono >= next_nq:
+                        next_nq = mono + _FEED50.NQ_SECONDS
+                        self._v7650_fetch_nq(now)
+                    if mono >= next_flow and _FEED50.flow_window(now):
+                        next_flow = mono + _FEED50.FLOW_SECONDS
+                        self._v7650_record_flow(now)
+                except Exception:
+                    pass
+                time.sleep(5.0)
+
+        threading.Thread(target=worker, name="V7650MarketFeed", daemon=True).start()
+        self.logger.warning("V7650 나스닥선물 1분·장중 수급 10분 기록 시작 | %s", V7650_LOG_DIR)
+
+    @staticmethod
+    def _v7650_get_json(url: str) -> Any:
+        import urllib.request
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        return json.loads(urllib.request.urlopen(request, timeout=8).read().decode("utf-8", "replace"))
+
+    def _v7650_append(self, kind: str, now: datetime, record: dict[str, Any]) -> None:
+        try:
+            V7650_LOG_DIR.mkdir(parents=True, exist_ok=True)
+            path = V7650_LOG_DIR / f"{kind}_{now:%Y%m%d}.jsonl"
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        except OSError:
+            pass
+
+    def _v7650_fetch_nq(self, now: datetime) -> None:
+        try:
+            summary = _FEED50.nq_summary(self._v7650_get_json(_FEED50.NQ_URL), now)
+        except Exception as exc:
+            self._v7650_nq_error = f"{type(exc).__name__}"
+            return
+        if summary is None:
+            self._v7650_nq_error = "자료형식"
+            return
+        self._v7650_nq = summary
+        self._v7650_nq_error = ""
+        if now.weekday() < 5 and dt_time(6, 0) <= now.time() <= dt_time(20, 0):
+            self._v7650_append("nq", now, summary)
+        try:
+            temporary = V7650_NOW_FILE.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"nq": summary, "nq_text": _FEED50.nq_text(summary),
+                                             "night_pause": _FEED50.night_pause(summary, now)},
+                                            ensure_ascii=False, default=str), encoding="utf-8")
+            temporary.replace(V7650_NOW_FILE)
+        except OSError:
+            pass
+        pause = _FEED50.night_pause(summary, now)
+        if pause and getattr(self, "_v7650_pause_logged", "") != now.strftime("%Y%m%d"):
+            self._v7650_pause_logged = now.strftime("%Y%m%d")
+            self.logger.warning("V7650 %s → 오늘 종가매수 종목 추가매수 멈춤(목표가 매도는 그대로)", pause)
+
+    def _v7650_record_flow(self, now: datetime) -> None:
+        """장중 수급 10분 기록(판정에는 안 씀). 키움 종합 줄 + 네이버 지수별 투자자 + 지수 + 나스닥 + 시장가드 상태."""
+        record: dict[str, Any] = {"at": now.isoformat(timespec="seconds")}
+        client = getattr(self, "client", None)
+        for market, name in (("0", "kospi"), ("1", "kosdaq")):
+            try:
+                data = client._v7628_query(
+                    api_id="ka10051", endpoint="/api/dostk/sect",
+                    body={"mrkt_tp": market, "amt_qty_tp": "0", "base_dt": now.strftime("%Y%m%d"), "stex_tp": "1"},
+                    required_any=("inds_netprps",))
+                record[f"kiwoom_{name}"] = _FEED50.kiwoom_total(list(data.get("inds_netprps") or []))
+            except Exception as exc:
+                record[f"kiwoom_{name}"] = {"error": type(exc).__name__}
+        for market in ("KOSPI", "KOSDAQ", "FUT"):
+            try:
+                record[f"naver_{market.lower()}"] = _FEED50.naver_trend(self._v7650_get_json(
+                    _FEED50.NAVER_TREND_URL.format(market=market, day=now.strftime("%Y%m%d"))))
+            except Exception as exc:
+                record[f"naver_{market.lower()}"] = {"error": type(exc).__name__}
+        for market in ("KOSPI", "KOSDAQ"):
+            try:
+                basic = self._v7650_get_json(_FEED50.NAVER_BASIC_URL.format(market=market))
+                record[f"index_{market.lower()}"] = {"price": basic.get("closePrice"), "rate": basic.get("fluctuationsRatio"),
+                                                     "status": basic.get("marketStatus"), "at": basic.get("localTradedAt")}
+            except Exception as exc:
+                record[f"index_{market.lower()}"] = {"error": type(exc).__name__}
+        record["nq"] = getattr(self, "_v7650_nq", None)
+        snapshot = getattr(self, "_market_snapshot", None)
+        if snapshot is not None:
+            record["guard"] = {"state": str(getattr(snapshot, "state", "")),
+                               "daily": list(getattr(snapshot, "daily_changes", ()) or ())}
+        try:
+            record["conservative"] = list(getattr(self, "_v7619_state", (False, "")))
+        except Exception:
+            pass
+        self._v7650_append("flow", now, record)
+
+    def _v7650_night_pause(self, now: datetime | None = None) -> str:
+        self._v7650_ensure()
+        return _FEED50.night_pause(getattr(self, "_v7650_nq", None), now or datetime.now(KST))
 
     def _v7646_cache(self) -> dict[str, Any]:
         cache = getattr(self, "_v7646_mem", None)
@@ -8713,13 +8908,16 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         if split.get("close_bet"):
             return False   # V7628 종가배팅: 추가매수 없음
         tranche = int(split.get("tranche", 1))
-        if tranche < _SPLIT13.MAX_TRANCHE and not self._v7620_position_override(symbol):
+        close_buy = self._v7649_close_buy_rule(symbol)          # V7649: 종가매수 종목은 2차까지
+        max_tranche = V7649_MAX_TRANCHE if close_buy else _SPLIT13.MAX_TRANCHE
+        if tranche < max_tranche and not self._v7620_position_override(symbol):
             tier, loss = self._v7646_tier(symbol)
             if tier:   # V7646: 부실·실적부진 기업에는 2·3차로 돈을 더 넣지 않는다(목표가 매도 대기)
                 split["watch"] = f"추가매수 안 함({'부실기업' if tier == _FIN46.HARD else '실적부진·1차만'}: {loss.split('(')[0]}) · 목표가 매도 대기"
                 return False
-        if tranche >= _SPLIT13.MAX_TRANCHE:
-            split["watch"] = "3차까지 완료 · 평단+0.5% 매도 대기"
+        if tranche >= max_tranche:
+            split["watch"] = ("종가매수 2차까지 완료(3차 없음) · 평단+0.5% 매도 대기" if close_buy
+                              else "3차까지 완료 · 평단+0.5% 매도 대기")
             return False
         if not _SPLIT13.add_window(now) or bool(getattr(self.risk, "data_halted", False)):
             return False
@@ -8728,6 +8926,12 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             split["watch"] = f"{tranche + 1}차 잠시 멈춤(지수 급락 중: {pause[:40]}) · 회복되면 다시 봄"
             self._show_throttled_error("v7648", f"V7648 지수 급락 중 추가매수 멈춤 | {pause}", 120.0)
             return False
+        if close_buy:
+            night = self._v7650_night_pause(now)
+            if night:   # V7650: 밤사이 나스닥 급락한 날은 종가매수 종목 추가매수를 하루 멈춘다(목표가 매도는 그대로)
+                split["watch"] = f"2차 오늘 멈춤({night[:40]}) · 목표가 매도는 그대로"
+                return False
+        skip = split.get("v7649_skip") if close_buy and tranche == 1 and isinstance(split.get("v7649_skip"), dict) else None
         bars = self._v7613_regular_bars(raw)
         if not bars:
             return False
@@ -8738,16 +8942,30 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             return False
         try:
             # 1차: 매수 시각 뒤에 시작한 봉부터 / 2·3차: 직전 신호봉 다음 봉부터 (재현 시험과 동일)
-            last_fill = datetime.fromisoformat(str(split.get("replay_after") or split["last_fill_time"]))
+            # V7649: 2차 자리를 건너뛴 종가매수 종목은 그 건너뛴 신호봉 다음부터, 그 가격 아래에서 다시 본다(= 원래 3차 자리)
+            last_fill = datetime.fromisoformat(str(skip["time"] if skip else (split.get("replay_after") or split["last_fill_time"])))
             if last_fill.tzinfo is None:
                 last_fill = last_fill.replace(tzinfo=KST)
+            ref_price = float(skip["price"]) if skip else float(split["last_fill_price"])
         except (KeyError, ValueError, TypeError):
             return False
-        result = _SPLIT13.replay(bars, last_fill, float(split["last_fill_price"]))
-        split["watch"] = f"{tranche + 1}차 조건: {result['state_text']}"
+        result = _SPLIT13.replay(bars, last_fill, ref_price)
+        if close_buy:
+            split["watch"] = (f"2차(원래 3차 자리) 조건: {result['state_text']} · 건너뛴 2차 자리 {ref_price:,.0f}원 아래" if skip
+                              else f"2차 자리(건너뜀 예정) 조건: {result['state_text']}")
+        else:
+            split["watch"] = f"{tranche + 1}차 조건: {result['state_text']}"
         if not result["fresh_trigger"] or split.get("ordered_bar") == result["trigger_time"]:
             return False
         split["ordered_bar"] = result["trigger_time"]
+        if close_buy and tranche == 1 and skip is None:
+            price = float(result.get("trigger_close") or bars[-1].close)
+            split["v7649_skip"] = {"time": str(result["trigger_time"]), "price": price, "reason": str(result.get("reason", ""))}
+            split["watch"] = f"2차 자리 건너뜀({str(result['trigger_time'])[11:16]} {price:,.0f}원) · 다음 재출현(원래 3차 자리)에서 2차 매수"
+            self._v7613_save()
+            self.logger.warning("V7649 종가매수 2차 자리 건너뜀 %s | 신호봉 %s %s원 → 다음 재출현에서 2차(200만)",
+                                self._label(symbol), str(result["trigger_time"])[11:16], f"{price:,.0f}")
+            return False
         self._v7613_save()
         amount = _SPLIT13.notional_for(tranche + 1)
         committed = self._v7613_committed()
@@ -9109,7 +9327,8 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
                 "pnl_pct": (value / invested - 1) * 100 if invested > 0 else 0.0,
                 "target_price": float(position.target_price), "stop_price": float(position.stop_price),
                 "first_price": float(split.get("first_price", 0)), "first_time": split.get("first_time", ""),
-                "next_notional": _SPLIT13.notional_for(tranche + 1), "watch": split.get("watch", ""),
+                "next_notional": (0.0 if tranche >= V7649_MAX_TRANCHE and self._v7649_close_buy_rule(symbol)
+                                  else _SPLIT13.notional_for(tranche + 1)), "watch": split.get("watch", ""),
                 "fills": split.get("fills", []),
             })
         view = {
@@ -9124,6 +9343,14 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         }
         try:
             view.update(self._v7645_total_assets())   # V7645: 현재가 기준 총자산
+        except Exception:
+            pass
+        try:
+            self._v7650_ensure()                       # V7650: 나스닥선물 칸 글자
+            summary = getattr(self, "_v7650_nq", None)
+            view["v7650_nq_text"] = _FEED50.nq_text(summary) if summary else (
+                "자료 없음" + (f"({self._v7650_nq_error})" if getattr(self, "_v7650_nq_error", "") else ""))
+            view["v7650_night_pause"] = _FEED50.night_pause(summary, now)
         except Exception:
             pass
         try:
