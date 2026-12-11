@@ -52,7 +52,7 @@ import v7628_query_guard as _QUERY_GUARD
 
 
 VERSION = "V76.09-FOREGROUND-APP-ACTIVATE-0600-LINK-PAPER"
-BUILD_STAMP = "2026-12-10 V7646 2단계안(부실=매수 제외·실적부진=1차만) · V7647 해당 보유 종목 한 번 정리 · 2026-12-10 V7645 합계칸에 총자산(현재가·원금 대비) 추가 · 2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
+BUILD_STAMP = "2026-12-11 V7648 지수 급락 중(SHOCK·회복대기 또는 지수 당일 -2% 이하) 2·3차 추가매수 멈춤 · 2026-12-10 V7646 2단계안(부실=매수 제외·실적부진=1차만) · V7647 해당 보유 종목 한 번 정리 · 2026-12-10 V7645 합계칸에 총자산(현재가·원금 대비) 추가 · 2026-12-02 V7644 종가매수 검증자료(산 종목 일봉 저장) · V7643 보유 감시 한 바퀴에 2종목 · 12/2 종가매수 소급(다음 켤 때) · 단계 탭 +15%·합계칸 -15%·합계 이름 글씨 +20% · V7642 보유 종목 수 상한 없음(예수금 총량만) · V7641 하루 운용한도 해제(예수금 다 쓸 때까지·모의 검증용) · 단계 탭 15% 키우고 합계칸 줄임 · 일봉 관찰 창에서 누르면 선택종목(형 지시 대상) · V7640d 종가매수 매 거래일 유지(형이 그만할 때까지) · 종가매수 종목은 2·3차까지 운용한도 밖 · 보유감시 지연 신규진입 차단 45→150초 · 옛 V7628 종가배팅 끔(V7640에 같은 신호 포함) · V7640c 동시보유 20종목 상한에서 종가매수 종목 제외 · V7640b 종가매수 엄격화(핫 종목만·거래대금 10억/20일 20억·거래 10~50%·조정 25% 안·업종 5종목) · V7639b 관찰 속도 · V7640 일봉 종가매수 3일(11/30 소급·12/1·12/2, 종목수 제한 없음, 분봉 1차로 이월) · V7639 일봉 관찰(4위 밖 테마·업종·조정·거래감소·5일선 위) · V7638 형 직접 지시 최우선(수량·지정가 매수/매도·대기주문·전체/종목 매수 보류·전 종목 이름표) · V7637 1차매수=눌림목+통합바닥 · V7636 화면"
 V7609_LEGACY_MA5_ONLY_ENTRY = False
 # V7637 (2026-11-26 형 결정): 옛 3단계 엔진의 '바닥-MA5' 직접 주문 경로도 끈다(1차 진입은 눌림목·통합 두 경로만).
 # 10월 이후 이 경로로 산 적은 없다(모든 1차 매수가 V7609_PREBUY 경로). 화면의 단계 표시는 그대로.
@@ -143,6 +143,14 @@ V7613_VIEW_FILE = BASE_DIR.parent / "runtime_v7592" / "v7613_split_view.json"
 # V7646 (2026-12-10 형 지시, 2단계안): ① 상장유지 위험(거래소 지정·자본잠식 50%·연매출 30억 미만)은 아예 안 사고
 # ② 실적 부진(3년 연속 영업적자·영업이익 반토막·분기매출 30억 미만·부채 200%+적자)은 1차만 사고 2·3차는 안 한다.
 V7646_ENABLED = True
+# V7648 (2026-12-11 형 지시 (가)): 지수 급락이 진행 중인 동안에는 2·3차 추가매수를 잠깐 멈춘다(지수가 회복되면 자동 재개).
+#   급락 진행 = 시장가드 SHOCK·RECOVERY_WAIT·DATA_HALT 이거나, 코스피·코스닥 대표지수 중 하나가 당일 -2% 이하.
+#   12/11(-5.4%) 09:08~09:54 물타기 8건은 가드가 NORMAL(하락 속도만 봄)이어서 통과했다 → 당일 하락 '수준'도 본다.
+#   재현(종가매수 27,832건·450일, 일봉): 추가매수 1:2:6 건당 -3.63만 → 코스피 저점 -2% 아래인 날 추가 멈춤 -2.48만.
+V7648_ENABLED = True
+V7648_PAUSE_STATES = ("SHOCK", "RECOVERY_WAIT", "DATA_HALT")
+V7648_DAY_DROP = -0.02
+V7648_SNAPSHOT_MAX_AGE = 180.0     # 이보다 오래된 시장 판정이면 보지 않는다(그때는 기존 규칙대로)
 V7646_CACHE_FILE = BASE_DIR.parent / "runtime_v7592" / "v7646_financials.json"
 V7646_REFRESH_DAYS = 7        # 실적은 자주 안 바뀐다 — 일주일마다 다시 받는다
 V7646_RETRY_SECONDS = 1800    # 받기 실패하면 30분 뒤 다시
@@ -4464,6 +4472,29 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
         return max(values) if values else None
 
     # ------------------------------------------------------------ V7646 적자기업 제외
+    def _v7648_add_pause(self, now: datetime | None = None) -> str:
+        """지수 급락이 진행 중이면 이유, 아니면 빈 글자(V7648)."""
+        if not V7648_ENABLED:
+            return ""
+        snapshot = getattr(self, "_market_snapshot", None)
+        if snapshot is None:
+            return ""
+        now = now or datetime.now(KST)
+        try:
+            measured = snapshot.measured_at
+            measured = measured if measured.tzinfo else measured.replace(tzinfo=KST)
+            if abs((now - measured).total_seconds()) > V7648_SNAPSHOT_MAX_AGE:
+                return ""
+        except Exception:
+            return ""
+        state = str(getattr(snapshot, "state", "") or "")
+        if state in V7648_PAUSE_STATES:
+            return f"시장가드 {state}"
+        daily = [float(x) for x in (getattr(snapshot, "daily_changes", ()) or ()) if x is not None]
+        if daily and min(daily) <= V7648_DAY_DROP:
+            return f"지수 당일 {min(daily):+.1%}"
+        return ""
+
     def _v7646_cache(self) -> dict[str, Any]:
         cache = getattr(self, "_v7646_mem", None)
         if cache is None:
@@ -8691,6 +8722,11 @@ class V7600ThreeStageEngine(_PARENT_ENGINE):
             split["watch"] = "3차까지 완료 · 평단+0.5% 매도 대기"
             return False
         if not _SPLIT13.add_window(now) or bool(getattr(self.risk, "data_halted", False)):
+            return False
+        pause = self._v7648_add_pause(now)
+        if pause:
+            split["watch"] = f"{tranche + 1}차 잠시 멈춤(지수 급락 중: {pause[:40]}) · 회복되면 다시 봄"
+            self._show_throttled_error("v7648", f"V7648 지수 급락 중 추가매수 멈춤 | {pause}", 120.0)
             return False
         bars = self._v7613_regular_bars(raw)
         if not bars:
